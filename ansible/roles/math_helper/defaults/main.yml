@@ -1,0 +1,36 @@
+---
+# Default configuration values for math_helper role
+
+math_helper_repo_url: "https://github.com/deathbreakfast/math-helper.git"
+math_helper_repo_version: "main"
+math_helper_user: "pi"
+math_helper_group: "pi"
+math_helper_base_dir: "/opt/math-helper"
+math_helper_backend_dir: "{{ math_helper_base_dir }}/backend"
+math_helper_frontend_dir: "{{ math_helper_base_dir }}/frontend"
+math_helper_backend_venv_dir: "{{ math_helper_backend_dir }}/.venv"
+math_helper_backend_service_name: "math-helper-backend"
+math_helper_frontend_service_name: "math-helper-frontend"
+math_helper_backend_port: "{{ math_helper_app.backend_port | default(5004) }}"
+math_helper_frontend_port: "{{ math_helper_app.frontend_port | default(5003) }}"
+math_helper_backend_env_file: "{{ math_helper_base_dir }}/backend.env"
+math_helper_frontend_env_file: "{{ math_helper_base_dir }}/frontend.env"
+math_helper_backend_systemd_unit: "/etc/systemd/system/{{ math_helper_backend_service_name }}.service"
+math_helper_frontend_systemd_unit: "/etc/systemd/system/{{ math_helper_frontend_service_name }}.service"
+math_helper_service_user: "{{ math_helper_user }}"
+math_helper_service_group: "{{ math_helper_group }}"
+
+# Application-level defaults; host_vars should override with real config.
+math_helper_app:
+  backend_port: 5004
+  frontend_port: 5003
+
+# Environment variables for backend
+math_helper_backend_env: {}
+
+# Environment variables for frontend
+math_helper_frontend_env: {}
+
+# Node.js version from NodeSource repository
+math_helper_node_version: "20.x"
+

@@ -1,0 +1,52 @@
+---
+- name: Reset houselights database
+  hosts: houselights
+  become: true
+  tags:
+    - houselights
+    - houselights_reset_db
+  
+  vars:
+    db_path: "/root/.houselights/houselights_v2.db"
+    script_path: "/opt/houselights/app/scripts/dump_and_reset_db.py"
+    venv_python: "/opt/houselights/venv/bin/python"
+  
+  tasks:
+    - name: Check if database exists
+      stat:
+        path: "{{ db_path }}"
+      register: db_stat
+      
+    - name: Check if reset script exists
+      stat:
+        path: "{{ script_path }}"
+      register: script_stat
+      
+    - name: Fail if database doesn't exist
+      fail:
+        msg: "Database not found at {{ db_path }}"
+      when: not db_stat.stat.exists
+      
+    - name: Fail if reset script doesn't exist
+      fail:
+        msg: "Reset script not found at {{ script_path }}"
+      when: not script_stat.stat.exists
+      
+    - name: Reset houselights database
+      shell: |
+        cd /opt/houselights/app && \
+        echo 'yes' | {{ venv_python }} {{ script_path }} \
+          --reset --no-backup --db-path {{ db_path }}
+      register: reset_result
+      
+    - name: Display reset result
+      debug:
+        msg: "{{ 'Database reset completed successfully!' if reset_result.rc == 0 else 'Database reset failed with return code: ' + reset_result.rc|string }}"
+        
+    - name: Show reset output
+      debug:
+        var: reset_result.stdout_lines
+      when: reset_result.rc == 0
+
+
+

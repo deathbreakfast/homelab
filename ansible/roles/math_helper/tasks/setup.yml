@@ -1,0 +1,74 @@
+---
+- name: Check if Node.js is already installed
+  become: true
+  ansible.builtin.command:
+    cmd: which node
+  register: nodejs_check
+  changed_when: false
+  failed_when: false
+  tags:
+    - math_helper
+    - math_helper_packages
+
+- name: Ensure curl is installed for NodeSource setup
+  become: true
+  ansible.builtin.apt:
+    name:
+      - curl
+    state: present
+    update_cache: true
+  when: nodejs_check.rc != 0
+  tags:
+    - math_helper
+    - math_helper_packages
+
+- name: Install Node.js from NodeSource (handles ARM architecture automatically)
+  become: true
+  ansible.builtin.shell: |
+    curl -fsSL https://deb.nodesource.com/setup_{{ math_helper_node_version | default('20.x') }} | bash -
+  when: 
+    - ansible_os_family == "Debian"
+    - nodejs_check.rc != 0
+  register: nodesource_setup
+  changed_when: nodesource_setup.rc == 0
+  failed_when: nodesource_setup.rc != 0
+  tags:
+    - math_helper
+    - math_helper_packages
+
+- name: Update apt cache after adding NodeSource repository
+  become: true
+  ansible.builtin.apt:
+    update_cache: true
+  when: nodejs_check.rc != 0
+  tags:
+    - math_helper
+    - math_helper_packages
+
+- name: Ensure required packages are installed
+  become: true
+  ansible.builtin.apt:
+    name:
+      - git
+      - python3
+      - python3-venv
+      - python3-pip
+      - nodejs
+    state: present
+    update_cache: false
+  tags:
+    - math_helper
+    - math_helper_packages
+
+- name: Ensure math_helper base directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ math_helper_base_dir }}"
+    state: directory
+    owner: "{{ math_helper_user }}"
+    group: "{{ math_helper_group }}"
+    mode: "0755"
+  tags:
+    - math_helper
+    - math_helper_directories
+

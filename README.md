@@ -208,6 +208,24 @@ The controller pulls code from [`deathbreakfast/house-lights`](https://github.co
   ansible-playbook -i ansible/inventory/hosts ansible/playbooks/houselights-update.yml
   ```
 
+#### v2 Studio UI build requirements
+
+Upstream `house-lights` now ships the experimental Studio UI at `/v2`, implemented as a React + Tailwind bundle under `src/static/v2`. Those static assets (for example `v2/dist/main.css`) are **not** committed and must be rebuilt after each upstream update. The houselights Ansible role now:
+
+- Installs Node.js/npm alongside the Python toolchain
+- Runs `scripts/build_v2.sh` whenever new code is pulled (or when `houselights_force_v2_build` is set)
+- Restarts the service so `/v2` immediately serves the fresh bundle
+
+If you are testing directly on the Pi, you can rebuild manually:
+
+```bash
+cd /opt/houselights/app
+bash scripts/build_v2.sh
+sudo systemctl restart houselights
+```
+
+Controllers default to `IS_CONTROLLER=true` now. Set `houselights_is_controller: false` (and `houselights_controller_host`) in host vars if you plan to deploy follower/renderer nodes so they skip the UI/database layer.
+
 ## Paperless-ngx
 
 This project includes automated deployment of Paperless-ngx, a document management system that helps you go paperless. The deployment includes:

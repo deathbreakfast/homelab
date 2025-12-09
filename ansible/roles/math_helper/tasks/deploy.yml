@@ -1,0 +1,76 @@
+---
+- name: Deploy math_helper repository
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.git:
+    repo: "{{ math_helper_repo_url }}"
+    version: "{{ math_helper_repo_version }}"
+    dest: "{{ math_helper_base_dir }}"
+    update: true
+    force: false
+  register: math_helper_git
+  tags:
+    - math_helper
+    - math_helper_code
+  notify:
+    - restart math_helper backend service
+    - restart math_helper frontend service
+
+- name: Ensure Python virtual environment exists for backend
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "python3 -m venv {{ math_helper_backend_venv_dir }}"
+    creates: "{{ math_helper_backend_venv_dir }}/bin/activate"
+  tags:
+    - math_helper
+    - math_helper_virtualenv
+
+- name: Install Python requirements for backend
+  become: true
+  become_user: "{{ math_helper_user }}"
+  vars:
+    requirements_file: "{{ math_helper_backend_dir }}/requirements.txt"
+  block:
+    - name: Check if requirements.txt exists
+      ansible.builtin.stat:
+        path: "{{ requirements_file }}"
+      register: math_helper_requirements
+
+    - name: Install Python dependencies from requirements.txt
+      ansible.builtin.pip:
+        requirements: "{{ requirements_file }}"
+        virtualenv: "{{ math_helper_backend_venv_dir }}"
+        virtualenv_python: python3
+      when: math_helper_requirements.stat.exists
+      notify: restart math_helper backend service
+  tags:
+    - math_helper
+    - math_helper_dependencies
+
+- name: Install Node.js dependencies for frontend
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "npm install"
+    chdir: "{{ math_helper_frontend_dir }}"
+    creates: "{{ math_helper_frontend_dir }}/node_modules"
+  notify: restart math_helper frontend service
+  tags:
+    - math_helper
+    - math_helper_dependencies
+
+- name: Deploy vite.config.js with allowed hosts
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.template:
+    src: vite.config.js.j2
+    dest: "{{ math_helper_frontend_dir }}/vite.config.js"
+    owner: "{{ math_helper_user }}"
+    group: "{{ math_helper_group }}"
+    mode: "0644"
+  notify: restart math_helper frontend service
+  tags:
+    - math_helper
+    - math_helper_config
+

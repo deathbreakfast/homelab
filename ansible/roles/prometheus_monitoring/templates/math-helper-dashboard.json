@@ -1,0 +1,350 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "Math Helper Monitoring",
+    "tags": ["math-helper", "applications", "monitoring"],
+    "style": "dark",
+    "timezone": "browser",
+    "refresh": "30s",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "templating": {
+      "list": []
+    },
+    "panels": [
+      {
+        "id": 1,
+        "title": "Math Helper Backend Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"math-helper-backend\"}",
+            "legendFormat": "Backend - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": 0},
+                {"color": "green", "value": 1}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0}
+      },
+      {
+        "id": 2,
+        "title": "Math Helper Frontend Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"math-helper-frontend\"}",
+            "legendFormat": "Frontend - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": 0},
+                {"color": "green", "value": 1}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0}
+      },
+      {
+        "id": 3,
+        "title": "Backend Availability",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"math-helper-backend\"}",
+            "legendFormat": "Backend - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0,
+            "max": 1
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+      },
+      {
+        "id": 4,
+        "title": "Frontend Availability",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"math-helper-frontend\"}",
+            "legendFormat": "Frontend - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0,
+            "max": 1
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+      },
+      {
+        "id": 5,
+        "title": "Backend Response Time",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_duration_seconds{job=\"math-helper-backend\"}",
+            "legendFormat": "Backend Response Time",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+      },
+      {
+        "id": 6,
+        "title": "Frontend Response Time",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_duration_seconds{job=\"math-helper-frontend\"}",
+            "legendFormat": "Frontend Response Time",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+      },
+      {
+        "id": 7,
+        "title": "Backend Error Count (Last Hour)",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "sum(count_over_time({job=\"systemd-journal\", unit=\"math-helper-backend.service\"} |= \"ERROR\" [1h]))",
+            "legendFormat": "Error Count",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": 0},
+                {"color": "yellow", "value": 5},
+                {"color": "red", "value": 10}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 24}
+      },
+      {
+        "id": 8,
+        "title": "Frontend Error Count (Last Hour)",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "sum(count_over_time({job=\"systemd-journal\", unit=\"math-helper-frontend.service\"} |= \"ERROR\" [1h]))",
+            "legendFormat": "Error Count",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": 0},
+                {"color": "yellow", "value": 5},
+                {"color": "red", "value": 10}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 24}
+      },
+      {
+        "id": 9,
+        "title": "Backend Log Viewer",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"math-helper-backend.service\"}",
+            "datasource": "Loki",
+            "refId": "A"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "options": {
+          "showTime": true,
+          "showLabels": false,
+          "sortOrder": "Descending",
+          "dedupStrategy": "none",
+          "enableLogDetails": true
+        },
+        "gridPos": {"h": 12, "w": 12, "x": 0, "y": 32}
+      },
+      {
+        "id": 10,
+        "title": "Frontend Log Viewer",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"math-helper-frontend.service\"}",
+            "datasource": "Loki",
+            "refId": "A"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "options": {
+          "showTime": true,
+          "showLabels": false,
+          "sortOrder": "Descending",
+          "dedupStrategy": "none",
+          "enableLogDetails": true
+        },
+        "gridPos": {"h": 12, "w": 12, "x": 12, "y": 32}
+      },
+      {
+        "id": 11,
+        "title": "Backend Error Logs",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"math-helper-backend.service\"} |= \"ERROR\" | line_format \"{{.message}}\"",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 44}
+      },
+      {
+        "id": 12,
+        "title": "Frontend Error Logs",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"math-helper-frontend.service\"} |= \"ERROR\" | line_format \"{{.message}}\"",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 44}
+      }
+    ]
+  }
+}
+

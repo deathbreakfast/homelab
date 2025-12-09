@@ -96,3 +96,63 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox-exporter:9115
+
+  # Houselights availability monitoring
+  - job_name: 'houselights'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+{% for target in monitoring_targets %}
+      - targets: ['{{ target.host }}:8070']
+        labels:
+          instance: '{{ target.name }}'
+          job: 'houselights'
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Math Helper backend availability monitoring
+  - job_name: 'math-helper-backend'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+{% for target in monitoring_targets %}
+      - targets: ['{{ target.host }}:5004']
+        labels:
+          instance: '{{ target.name }}'
+          job: 'math-helper-backend'
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Math Helper frontend availability monitoring
+  - job_name: 'math-helper-frontend'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+{% for target in monitoring_targets %}
+      - targets: ['{{ target.host }}:5003']
+        labels:
+          instance: '{{ target.name }}'
+          job: 'math-helper-frontend'
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

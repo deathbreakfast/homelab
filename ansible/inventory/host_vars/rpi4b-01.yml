@@ -1,0 +1,19 @@
+---
+# Host-specific configuration for rpi4b-01 (Raspberry Pi 4B)
+# This host runs Paperless-ngx and Math Helper
+
+# Math Helper application configuration
+math_helper_app:
+  backend_port: 5004
+  frontend_port: 5003
+
+# Optional: Additional environment variables for backend
+# math_helper_backend_env:
+#   LOG_LEVEL: "INFO"
+#   DEBUG_ACHIEVEMENTS: "false"
+
+# Optional: Additional environment variables for frontend
+# math_helper_frontend_env:
+#   VITE_DEV_MODE: "false"
+#   VITE_LOG_LEVEL: "INFO"
+

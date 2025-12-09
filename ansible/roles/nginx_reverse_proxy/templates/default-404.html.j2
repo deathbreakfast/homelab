@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Available Web Apps</title>
+    <link href="https://cdn.jsdelivr.net/npm/daisyui@4.4.19/dist/full.min.css" rel="stylesheet" type="text/css" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .service-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .service-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+        .service-logo {
+            width: 64px;
+            height: 64px;
+            object-fit: contain;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 8px;
+        }
+        .service-emoji {
+            font-size: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+        }
+        .line-clamp-3 {
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-base-200 p-4">
+    <div class="container mx-auto max-w-7xl">
+        <div class="mb-8 text-center">
+            <h1 class="text-4xl font-bold mb-2">Available Web Apps</h1>
+            <p class="text-base-content/70 text-lg">Services available on your network</p>
+        </div>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+{% for service in nginx_services %}
+            <div class="card bg-base-100 shadow-xl service-card">
+                <div class="card-body">
+                    <div class="flex items-start gap-4 mb-3">
+                        <div class="flex-shrink-0">
+                            {% if service.logo_url | default('') %}
+                            <img src="{{ service.logo_url }}" alt="{{ service.subdomain }}" class="service-logo" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="service-emoji" style="display: none;">
+                                {% if service.subdomain == 'houselights' %}💡
+                                {% elif service.subdomain == 'math' %}🔢
+                                {% elif service.subdomain == 'alertmanager' %}🚨
+                                {% else %}📦{% endif %}
+                            </div>
+                            {% else %}
+                            <div class="service-emoji">
+                                {% if service.subdomain == 'houselights' %}💡
+                                {% elif service.subdomain == 'math' %}🔢
+                                {% elif service.subdomain == 'alertmanager' %}🚨
+                                {% else %}📦{% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        <div class="flex-1">
+                            <h2 class="card-title text-xl">{{ service.display_name | default(service.subdomain | replace('-', ' ') | title) }}</h2>
+                        </div>
+                    </div>
+                    <p class="text-base-content/80 text-sm mb-4 line-clamp-3">{{ service.description }}</p>
+                    <div class="card-actions justify-end">
+                        <a href="http://{{ service.subdomain }}.home.com" class="btn btn-primary btn-sm" target="_blank">
+                            Open Service
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+            </div>
+{% endfor %}
+        </div>
+    </div>
+</body>
+</html>
+

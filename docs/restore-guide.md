@@ -95,10 +95,10 @@ The playbook will:
 
 ## After Restore
 
-1. **Verify access** to Paperless-ngx at `http://192.168.0.45:8000`
+1. **Verify access** to Paperless-ngx at `http://192.168.1.51:8000`
 2. **Check** that your documents are visible
 3. **Verify** tags, correspondents, and document types are restored
-4. **Test** paperless-gpt at `http://192.168.0.45:8080` if deployed
+4. **Test** paperless-gpt at `http://192.168.1.51:8080` if deployed
 5. **Recreate** any missing tags or document types if needed
 
 ## Troubleshooting
@@ -122,10 +122,10 @@ ansible-playbook -e 'restore_backup_name=backup-20250929_020013' -e 'restore_for
 ### Services Don't Start After Restore
 ```bash
 # Check service logs
-ssh pi@192.168.0.45 "cd /opt/paperless && docker-compose logs"
+ssh pi@192.168.1.51 "cd /opt/paperless && docker-compose logs"
 
 # Restart services manually
-ssh pi@192.168.0.45 "cd /opt/paperless && docker-compose down && docker-compose up -d"
+ssh pi@192.168.1.51 "cd /opt/paperless && docker-compose down && docker-compose up -d"
 ```
 
 ## Safety Features

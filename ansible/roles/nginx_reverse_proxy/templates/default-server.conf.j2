@@ -1,0 +1,19 @@
+# Default server block for home.com and home.net (services listing page)
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name home.com www.home.com home.net www.home.net;
+
+    root {{ nginx_html_dir }};
+    index index.html;
+
+    # Logging
+    access_log {{ nginx_access_log }} main;
+    error_log {{ nginx_error_log }} {{ nginx_log_level }};
+
+    # Serve services listing page
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+

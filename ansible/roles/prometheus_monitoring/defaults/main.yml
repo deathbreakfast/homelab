@@ -46,6 +46,10 @@ grafana_alerting_enabled: true
 # Monitoring targets
 monitoring_targets:
   - name: "rpi4b-01"
-    host: "192.168.0.45"
+    host: "192.168.1.51"
+    node_exporter_port: 9100
+    docker_exporter_port: 9323
+  - name: "houselights"
+    host: "192.168.1.121"
     node_exporter_port: 9100
     docker_exporter_port: 9323

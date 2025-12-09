@@ -1,0 +1,75 @@
+---
+- name: Render math_helper backend environment file
+  become: true
+  ansible.builtin.template:
+    src: math-helper-backend.env.j2
+    dest: "{{ math_helper_backend_env_file }}"
+    owner: "{{ math_helper_user }}"
+    group: "{{ math_helper_group }}"
+    mode: "0640"
+  notify: restart math_helper backend service
+  tags:
+    - math_helper
+    - math_helper_service
+
+- name: Render math_helper frontend environment file
+  become: true
+  ansible.builtin.template:
+    src: math-helper-frontend.env.j2
+    dest: "{{ math_helper_frontend_env_file }}"
+    owner: "{{ math_helper_user }}"
+    group: "{{ math_helper_group }}"
+    mode: "0640"
+  notify: restart math_helper frontend service
+  tags:
+    - math_helper
+    - math_helper_service
+
+- name: Render math_helper backend systemd service
+  become: true
+  ansible.builtin.template:
+    src: math-helper-backend.service.j2
+    dest: "{{ math_helper_backend_systemd_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: restart math_helper backend service
+  tags:
+    - math_helper
+    - math_helper_service
+
+- name: Render math_helper frontend systemd service
+  become: true
+  ansible.builtin.template:
+    src: math-helper-frontend.service.j2
+    dest: "{{ math_helper_frontend_systemd_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: restart math_helper frontend service
+  tags:
+    - math_helper
+    - math_helper_service
+
+- name: Ensure math_helper backend service is enabled and running
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_backend_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  tags:
+    - math_helper
+    - math_helper_service
+
+- name: Ensure math_helper frontend service is enabled and running
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_frontend_service_name }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  tags:
+    - math_helper
+    - math_helper_service
+

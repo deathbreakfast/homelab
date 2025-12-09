@@ -1,0 +1,97 @@
+---
+- name: Install nginx
+  become: true
+  package:
+    name: nginx
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Debian"
+
+- name: Create sites-available and sites-enabled directories
+  become: true
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ nginx_sites_available }}"
+    - "{{ nginx_sites_enabled }}"
+
+- name: Backup existing nginx.conf
+  become: true
+  copy:
+    src: "{{ nginx_config_dir }}/nginx.conf"
+    dest: "{{ nginx_config_dir }}/nginx.conf.backup"
+    remote_src: true
+  when: ansible_check_mode == false
+  ignore_errors: true
+
+- name: Deploy main nginx configuration
+  become: true
+  template:
+    src: nginx.conf.j2
+    dest: "{{ nginx_config_dir }}/nginx.conf"
+    mode: '0644'
+  notify: reload nginx
+
+- name: Deploy services listing page
+  become: true
+  template:
+    src: default-404.html.j2
+    dest: "{{ nginx_html_dir }}/index.html"
+    mode: '0644'
+
+- name: Generate server block configurations for each service
+  become: true
+  template:
+    src: server-block.conf.j2
+    dest: "{{ nginx_sites_available }}/{{ item.name }}.conf"
+    mode: '0644'
+  loop: "{{ nginx_services }}"
+  notify: reload nginx
+
+- name: Create default server block for home.com and home.net (services listing)
+  become: true
+  template:
+    src: default-server.conf.j2
+    dest: "{{ nginx_sites_available }}/default.conf"
+    mode: '0644'
+  notify: reload nginx
+
+- name: Enable all service configurations
+  become: true
+  file:
+    src: "{{ nginx_sites_available }}/{{ item.name }}.conf"
+    dest: "{{ nginx_sites_enabled }}/{{ item.name }}.conf"
+    state: link
+  loop: "{{ nginx_services }}"
+
+- name: Enable default server configuration
+  become: true
+  file:
+    src: "{{ nginx_sites_available }}/default.conf"
+    dest: "{{ nginx_sites_enabled }}/default.conf"
+    state: link
+
+- name: Remove default nginx site if it exists
+  become: true
+  file:
+    path: "{{ nginx_sites_enabled }}/default"
+    state: absent
+  ignore_errors: true
+
+- name: Test nginx configuration
+  become: true
+  command: nginx -t
+  register: nginx_test_result
+  changed_when: false
+  failed_when: nginx_test_result.rc != 0
+
+- name: Start and enable nginx service
+  become: true
+  systemd:
+    name: nginx
+    state: started
+    enabled: true
+    daemon_reload: true
+

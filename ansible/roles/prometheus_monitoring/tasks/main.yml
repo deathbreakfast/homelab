@@ -1,4 +1,27 @@
 ---
+- name: Initialize empty monitoring targets list
+  set_fact:
+    _monitoring_targets_dynamic: []
+  when: monitoring_targets is not defined or monitoring_targets | length == 0
+
+- name: Build dynamic monitoring targets from inventory
+  set_fact:
+    _monitoring_targets_dynamic: "{{ _monitoring_targets_dynamic + [{
+      'name': hostname,
+      'host': hostvars[hostname]['ansible_host'] | default(hostname),
+      'node_exporter_port': hostvars[hostname]['monitoring_node_exporter_port'] | default(node_exporter_port),
+      'docker_exporter_port': hostvars[hostname]['monitoring_docker_exporter_port'] | default(docker_exporter_port)
+    }] }}"
+  loop: "{{ groups['all'] }}"
+  loop_control:
+    loop_var: hostname
+  when: monitoring_targets is not defined or monitoring_targets | length == 0
+
+- name: Set monitoring targets from dynamically built list
+  set_fact:
+    monitoring_targets: "{{ _monitoring_targets_dynamic }}"
+  when: monitoring_targets is not defined or monitoring_targets | length == 0
+
 - name: Create Prometheus directories
   file:
     path: "{{ item }}"
@@ -155,27 +178,36 @@
   when: prometheus_enabled
 
 - name: Deploy system monitoring dashboard to Grafana
-  uri:
-    url: "http://localhost:3000/api/dashboards/db"
-    method: POST
-    body_format: json
-    headers:
-      Content-Type: "application/json"
-      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
-    body: "{{ lookup('file', 'templates/system-dashboard.json') | from_json }}"
-    status_code: [200, 409]
-  ignore_errors: true
+  include_tasks: deploy-dashboard.yml
+  vars:
+    dashboard_file: "{{ role_path }}/templates/system-dashboard.json"
+    grafana_url: "http://localhost:3000"
   when: prometheus_enabled
 
-- name: Deploy software monitoring dashboard to Grafana
-  uri:
-    url: "http://localhost:3000/api/dashboards/db"
-    method: POST
-    body_format: json
-    headers:
-      Content-Type: "application/json"
-      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
-    body: "{{ lookup('file', 'templates/software-dashboard.json') | from_json }}"
-    status_code: [200, 409]
-  ignore_errors: true
+- name: Deploy Paperless monitoring dashboard to Grafana
+  include_tasks: deploy-dashboard.yml
+  vars:
+    dashboard_file: "{{ role_path }}/templates/paperless-dashboard.json"
+    grafana_url: "http://localhost:3000"
+  when: prometheus_enabled
+
+- name: Deploy Paperless GPT monitoring dashboard to Grafana
+  include_tasks: deploy-dashboard.yml
+  vars:
+    dashboard_file: "{{ role_path }}/templates/paperless-gpt-dashboard.json"
+    grafana_url: "http://localhost:3000"
+  when: prometheus_enabled
+
+- name: Deploy Houselights monitoring dashboard to Grafana
+  include_tasks: deploy-dashboard.yml
+  vars:
+    dashboard_file: "{{ role_path }}/templates/houselights-dashboard.json"
+    grafana_url: "http://localhost:3000"
+  when: prometheus_enabled
+
+- name: Deploy Math Helper monitoring dashboard to Grafana
+  include_tasks: deploy-dashboard.yml
+  vars:
+    dashboard_file: "{{ role_path }}/templates/math-helper-dashboard.json"
+    grafana_url: "http://localhost:3000"
   when: prometheus_enabled

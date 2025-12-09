@@ -10,6 +10,44 @@
       "from": "now-1h",
       "to": "now"
     },
+    "templating": {
+      "list": [
+        {
+          "name": "houselights_log_level",
+          "type": "custom",
+          "label": "Log Level",
+          "current": {
+            "selected": true,
+            "text": "All",
+            "value": "All"
+          },
+          "options": [
+            {"text": "All", "value": "All", "selected": true},
+            {"text": "ERROR", "value": "ERROR", "selected": false},
+            {"text": "WARN", "value": "WARN", "selected": false},
+            {"text": "INFO", "value": "INFO", "selected": false},
+            {"text": "DEBUG", "value": "DEBUG", "selected": false}
+          ],
+          "query": "All,ERROR,WARN,INFO,DEBUG",
+          "hide": 0
+        },
+        {
+          "name": "houselights_search_text",
+          "type": "textbox",
+          "label": "Search Text",
+          "current": {
+            "selected": false,
+            "text": "",
+            "value": ""
+          },
+          "options": [
+            {"text": "", "value": "", "selected": true}
+          ],
+          "query": "",
+          "hide": 0
+        }
+      ]
+    },
     "panels": [
       {
         "id": 1,
@@ -489,6 +527,201 @@
           }
         },
         "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32}
+      },
+      {
+        "id": 13,
+        "title": "Houselights Service Status",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"houselights\"}",
+            "legendFormat": "Houselights - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": 0},
+                {"color": "green", "value": 1}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 6, "w": 6, "x": 0, "y": 48}
+      },
+      {
+        "id": 14,
+        "title": "Houselights Availability",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_success{job=\"houselights\"}",
+            "legendFormat": "Houselights - {{instance}}",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0,
+            "max": 1
+          }
+        },
+        "gridPos": {"h": 6, "w": 6, "x": 6, "y": 48}
+      },
+      {
+        "id": 15,
+        "title": "Houselights Response Time",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "probe_duration_seconds{job=\"houselights\"}",
+            "legendFormat": "Houselights Response Time",
+            "datasource": "Prometheus"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 6, "w": 6, "x": 12, "y": 48}
+      },
+      {
+        "id": 16,
+        "title": "Houselights Error Count (Last Hour)",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "sum(count_over_time({job=\"systemd-journal\", unit=\"houselights.service\"} |= \"ERROR\" [1h]))",
+            "legendFormat": "Error Count",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": 0},
+                {"color": "yellow", "value": 5},
+                {"color": "red", "value": 10}
+              ]
+            }
+          }
+        },
+        "options": {
+          "reduceOptions": {
+            "values": false,
+            "calcs": ["lastNotNull"],
+            "fields": ""
+          },
+          "orientation": "auto",
+          "textMode": "auto",
+          "colorMode": "value",
+          "graphMode": "area",
+          "justifyMode": "auto"
+        },
+        "gridPos": {"h": 6, "w": 6, "x": 18, "y": 48}
+      },
+      {
+        "id": 17,
+        "title": "Houselights Log Viewer",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"houselights.service\"}",
+            "datasource": "Loki",
+            "refId": "A"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "options": {
+          "showTime": true,
+          "showLabels": false,
+          "sortOrder": "Descending",
+          "dedupStrategy": "none",
+          "enableLogDetails": true
+        },
+        "gridPos": {"h": 12, "w": 24, "x": 0, "y": 54}
+      },
+      {
+        "id": 18,
+        "title": "Houselights Error Logs",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"houselights.service\"} |= \"ERROR\" | line_format \"{{.message}}\"",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 66}
+      },
+      {
+        "id": 19,
+        "title": "Houselights Recent Activity",
+        "type": "logs",
+        "targets": [
+          {
+            "expr": "{job=\"systemd-journal\", unit=\"houselights.service\"} | line_format \"{{.message}}\"",
+            "datasource": "Loki"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "displayMode": "list",
+              "inspect": false
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 66}
+      },
+      {
+        "id": 20,
+        "title": "Houselights Alert Rules Preview",
+        "type": "text",
+        "options": {
+          "content": "## Alert Rules (Preview - Not Enabled)\n\nThese alert rules would fire if enabled. Review them before enabling to avoid noisy alerts.\n\n### 1. Houselights Service Down\n- **Condition**: `probe_success{job=\"houselights\"} == 0` for 2 minutes\n- **Severity**: Critical\n- **Description**: Houselights service is down or not responding\n\n### 2. Houselights High Error Rate\n- **Condition**: Error count > 10 in 5 minutes\n- **Severity**: Warning\n- **Description**: High rate of errors in houselights logs\n\n### 3. Houselights Slow Response\n- **Condition**: `probe_duration_seconds{job=\"houselights\"} > 2` for 5 minutes\n- **Severity**: Warning\n- **Description**: Houselights service responding slowly (> 2 seconds)\n\n**Note**: These alerts are currently disabled. To enable, add alert rules to Prometheus configuration.",
+          "mode": "markdown"
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 74}
       }
     ]
   }

@@ -1,0 +1,93 @@
+---
+# Reusable task for deploying Grafana dashboards with deduplication
+# Parameters:
+#   dashboard_file: Path to dashboard JSON file (relative to role templates directory)
+#   grafana_url: Grafana base URL (default: http://localhost:3000)
+#   grafana_admin_user: Grafana admin username
+#   grafana_admin_password: Grafana admin password
+
+- name: Load dashboard JSON
+  set_fact:
+    dashboard_json: "{{ lookup('file', dashboard_file) | from_json }}"
+
+- name: Extract dashboard title
+  set_fact:
+    dashboard_title: "{{ dashboard_json.dashboard.title }}"
+
+- name: Search for existing dashboards with same title
+  uri:
+    url: "{{ grafana_url }}/api/search?query={{ dashboard_title | urlencode }}&type=dash-db"
+    method: GET
+    headers:
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    status_code: [200, 404]
+  register: dashboard_search
+  ignore_errors: true
+
+- name: Filter dashboards to exact title matches only
+  set_fact:
+    matching_dashboards: "{{ dashboard_search.json | default([]) | selectattr('title', 'equalto', dashboard_title) | list }}"
+  when:
+    - dashboard_search.status == 200
+    - dashboard_search.json is defined
+
+- name: Delete existing dashboards with exact same title
+  uri:
+    url: "{{ grafana_url }}/api/dashboards/uid/{{ item.uid }}"
+    method: DELETE
+    headers:
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    status_code: [200, 404]
+  loop: "{{ matching_dashboards | default([]) }}"
+  when:
+    - dashboard_search.status == 200
+    - matching_dashboards is defined
+    - matching_dashboards | length > 0
+  ignore_errors: true
+  loop_control:
+    label: "{{ item.title }} ({{ item.uid }})"
+
+- name: Upload new dashboard to Grafana
+  uri:
+    url: "{{ grafana_url }}/api/dashboards/db"
+    method: POST
+    body_format: json
+    headers:
+      Content-Type: "application/json"
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    body: "{{ dashboard_json }}"
+    status_code: [200, 201]
+  register: dashboard_upload
+  ignore_errors: true
+
+- name: Get current user preferences
+  uri:
+    url: "{{ grafana_url }}/api/user/preferences"
+    method: GET
+    headers:
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    status_code: [200]
+  register: user_preferences
+  when:
+    - dashboard_title == "Homelab System Monitoring"
+    - dashboard_upload.status in [200, 201]
+    - dashboard_upload.json.dashboard.uid is defined
+  ignore_errors: true
+
+- name: Set dashboard as homepage if it's Homelab System Monitoring
+  uri:
+    url: "{{ grafana_url }}/api/user/preferences"
+    method: PUT
+    body_format: json
+    headers:
+      Content-Type: "application/json"
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    body: "{{ (user_preferences.json | default({})) | combine({'homeDashboardId': dashboard_upload.json.dashboard.id, 'homeDashboardUID': dashboard_upload.json.dashboard.uid}) }}"
+    status_code: [200]
+  when:
+    - dashboard_title == "Homelab System Monitoring"
+    - dashboard_upload.status in [200, 201]
+    - dashboard_upload.json.dashboard.uid is defined
+    - dashboard_upload.json.dashboard.id is defined
+    - user_preferences is defined
+

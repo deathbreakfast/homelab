@@ -1,0 +1,20 @@
+[Unit]
+Description=Math Helper Backend (Flask)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ math_helper_service_user }}
+Group={{ math_helper_service_group }}
+WorkingDirectory={{ math_helper_backend_dir }}
+EnvironmentFile={{ math_helper_backend_env_file }}
+ExecStart={{ math_helper_backend_venv_dir }}/bin/flask --app app run --host 0.0.0.0 --port {{ math_helper_backend_port }}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+SyslogIdentifier={{ math_helper_backend_service_name }}
+
+[Install]
+WantedBy=multi-user.target
+

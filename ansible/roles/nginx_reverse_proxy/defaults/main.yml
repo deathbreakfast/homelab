@@ -1,0 +1,115 @@
+---
+# Default configuration values for nginx_reverse_proxy role
+
+# Service mappings: subdomain -> backend host and port
+nginx_services:
+  - name: ha
+    subdomain: ha
+    display_name: "Home Assistant"
+    backend_host: "192.168.1.50"  # homeassistant
+    backend_port: 8123
+    websocket: true
+    description: "Open-source home automation platform that puts local control and privacy first. Control your smart home devices, create automations, and monitor your home from a single interface."
+    logo_url: "https://upload.wikimedia.org/wikipedia/en/thumb/4/49/Home_Assistant_logo_%282023%29.svg/250px-Home_Assistant_logo_%282023%29.svg.png?20231015162358"
+  
+  - name: paperless
+    subdomain: paperless
+    display_name: "Paperless-ngx"
+    backend_host: "127.0.0.1"  # localhost on rpi4b-01
+    backend_port: 8000
+    websocket: false
+    description: "Document management system that digitizes, organizes, and makes your paper documents searchable. Tag, categorize, and retrieve documents with powerful OCR and full-text search capabilities."
+    logo_url: "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/main/src-ui/src/assets/logo.svg"
+  
+  - name: paperless_gpt
+    subdomain: paperless-gpt
+    display_name: "Paperless GPT"
+    backend_host: "127.0.0.1"
+    backend_port: 8080
+    websocket: false
+    description: "AI-powered extension for Paperless-ngx that uses GPT to intelligently tag, summarize, and extract information from your documents automatically."
+    logo_url: "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/main/src-ui/src/assets/logo.svg"
+  
+  - name: houselights
+    subdomain: houselights
+    display_name: "Houselights Controller"
+    backend_host: "192.168.1.121"  # houselights device
+    backend_port: 8070
+    websocket: true
+    description: "Custom RGB lighting controller for individually addressable LED strips. Create dynamic lighting effects, control brightness and colors, and manage your home lighting with a modern web interface."
+    logo_url: ""  # Custom service, no logo available
+  
+  - name: math
+    subdomain: math
+    display_name: "Math Helper"
+    backend_host: "127.0.0.1"
+    backend_port: 5003
+    websocket: false
+    description: "Interactive math learning application designed to strengthen basic arithmetic skills through guided curriculum, flash-card drills, and progress tracking with detailed analytics."
+    logo_url: ""  # Custom service, no logo available
+  
+  - name: prometheus
+    subdomain: prometheus
+    display_name: "Prometheus"
+    backend_host: "127.0.0.1"
+    backend_port: 9090
+    websocket: false
+    description: "Open-source monitoring and alerting toolkit that collects metrics from configured targets, stores them efficiently, and provides a powerful query language for analysis."
+    logo_url: "https://raw.githubusercontent.com/prometheus/prometheus/main/web/ui/static/img/prometheus_logo_grey.svg"
+  
+  - name: grafana
+    subdomain: grafana
+    display_name: "Grafana"
+    backend_host: "127.0.0.1"
+    backend_port: 3000
+    websocket: false
+    description: "Open-source analytics and interactive visualization platform. Create beautiful dashboards, query metrics, set up alerts, and explore your data through graphs and charts."
+    logo_url: "https://grafana.com/static/img/menu/grafana2.svg"
+  
+  - name: alertmanager
+    subdomain: alertmanager
+    display_name: "Alertmanager"
+    backend_host: "127.0.0.1"
+    backend_port: 9093
+    websocket: false
+    description: "Alert management system that handles alerts from Prometheus and other applications. Routes, groups, and silences alerts, and sends notifications via various channels."
+    logo_url: ""  # Uses Prometheus logo
+  
+  - name: loki
+    subdomain: loki
+    display_name: "Loki"
+    backend_host: "127.0.0.1"
+    backend_port: 3100
+    websocket: false
+    description: "Horizontally-scalable, highly-available log aggregation system inspired by Prometheus. Collects and stores logs from multiple sources for centralized querying and analysis."
+    logo_url: "https://raw.githubusercontent.com/grafana/loki/main/docs/sources/logo_and_name.png"
+
+# Domains to handle
+nginx_domains:
+  - home.com
+  - home.net
+
+# Nginx configuration paths
+nginx_config_dir: "/etc/nginx"
+nginx_sites_available: "{{ nginx_config_dir }}/sites-available"
+nginx_sites_enabled: "{{ nginx_config_dir }}/sites-enabled"
+nginx_html_dir: "/usr/share/nginx/html"
+
+# Worker processes (auto = number of CPU cores)
+nginx_worker_processes: "auto"
+nginx_worker_connections: 1024
+
+# Logging
+nginx_access_log: "/var/log/nginx/access.log"
+nginx_error_log: "/var/log/nginx/error.log"
+nginx_log_level: "warn"
+
+# Timeouts
+nginx_keepalive_timeout: 65
+nginx_client_max_body_size: "100M"
+nginx_proxy_connect_timeout: 60s
+nginx_proxy_send_timeout: 60s
+nginx_proxy_read_timeout: 60s
+
+
+

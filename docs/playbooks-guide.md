@@ -111,6 +111,7 @@ ansible-playbook ansible/playbooks/paperless-gpt.yml
 - Installs required Python tooling and Git
 - Clones `deathbreakfast/house-lights` into `/opt/houselights`
 - Creates and manages a dedicated Python virtualenv
+- Installs Node.js/npm and rebuilds the `/v2` React/Tailwind bundle via `scripts/build_v2.sh`
 - Templates environment variables from host vars (LED count, GPIO pin, port)
 - Registers and starts a `systemd` service (`houselights.service`)
 
@@ -130,6 +131,9 @@ ansible-playbook ansible/playbooks/houselights.yml --limit "houselights"
 ```bash
 # Update houselights application to the latest commit on the configured branch
 ansible-playbook ansible/playbooks/houselights-update.yml
+
+# Force a fresh React bundle rebuild even if git is unchanged
+ansible-playbook ansible/playbooks/houselights-update.yml -e houselights_force_v2_build=true
 ```
 
 ## Monitoring & Logging Playbooks

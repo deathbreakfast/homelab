@@ -1,0 +1,13 @@
+---
+- name: Deploy nginx reverse proxy
+  hosts: rpi4b-01
+  become: true
+  tags:
+    - nginx
+    - reverse-proxy
+  roles:
+    - role: nginx_reverse_proxy
+
+
+
+

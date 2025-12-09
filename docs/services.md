@@ -264,8 +264,8 @@ This document provides detailed information about all services deployed in the h
 **Purpose**: Custom Python web application for controlling individually addressable RGB lighting.
 
 **Key Features**:
-- Flask-based web UI for pattern selection (in development)
-- REST endpoints for light control (planned)
+- Flask REST + WebSocket backend that powers the Studio v2 React UI
+- React/Tailwind frontend bundle built via `scripts/build_v2.sh` and served from `/v2`
 - Environment-driven GPIO configuration
 - Lightweight heartbeat logging to protect SD card longevity
 
@@ -276,8 +276,42 @@ This document provides detailed information about all services deployed in the h
 - **Runtime Directory**: `/opt/houselights`
 
 **Access**:
-- Web Interface: `http://houselights:8070/`
+- Studio UI: `http://houselights:8070/v2`
 - Health Check: `http://houselights:8070/` (returns HTTP 200 when the Flask server is running)
+
+**Notes**:
+- Static assets such as `v2/dist/main.css` are generated locally. The houselights role now runs `scripts/build_v2.sh` automatically, but you can run it manually on the Pi and restart the service if you see 404s for `/v2` assets.
+
+### Math Helper
+**Purpose**: Web application for strengthening basic math skills through guided curriculum, flash-card drills, and progress tracking.
+
+**Key Features**:
+- Flask REST API backend for question generation, evaluation, and analytics
+- React + TypeScript + Tailwind frontend with animated dashboard
+- Guided curriculum progression (facts, multi-digit operations, long division)
+- Flash-card drills with speed and accuracy tracking
+- Step-aware challenges with intermediate work verification
+- Progress intelligence with streaks, pace, and accuracy visualization
+- Question history with frequency and time-to-answer metrics
+- SQLite database for lightweight persistence
+
+**Configuration**:
+- **Backend Port**: 5004 (configurable via `math_helper_app.backend_port`)
+- **Frontend Port**: 5003 (configurable via `math_helper_app.frontend_port`)
+- **Repository**: `https://github.com/deathbreakfast/math-helper`
+- **Backend Service Unit**: `math-helper-backend.service`
+- **Frontend Service Unit**: `math-helper-frontend.service`
+- **Runtime Directory**: `/opt/math-helper`
+
+**Access**:
+- Frontend UI: `http://rpi4b-01:5003`
+- Backend API: `http://rpi4b-01:5004/api/hello`
+- Health Check: `http://rpi4b-01:5004/healthz`
+
+**Notes**:
+- Frontend Vite dev server proxies `/api/*` requests to the backend on port 5004
+- Both services run as separate systemd units for independent management
+- Authentication uses a simple display name + 4-digit PIN system (designed for trusted local networks)
 
 ## Service Dependencies
 
@@ -309,6 +343,8 @@ Rclone → Backup Operations
 |---------|------------------|-------------------|
 | Paperless-ngx | `http://<host>:8000/api/` | 200 OK |
 | Paperless-GPT | `http://<host>:8001/health` | 200 OK |
+| Math Helper Backend | `http://<host>:5004/healthz` | 200 OK |
+| Math Helper Frontend | `http://<host>:5003` | 200 OK |
 | Prometheus | `http://<host>:9090/-/healthy` | 200 OK |
 | Alertmanager | `http://<host>:9093/-/healthy` | 200 OK |
 | Grafana | `http://<host>:3000/api/health` | 200 OK |
@@ -320,6 +356,8 @@ Rclone → Backup Operations
 # Check all services
 curl -f http://localhost:8000/api/ && echo "Paperless OK"
 curl -f http://localhost:8001/health && echo "Paperless-GPT OK"
+curl -f http://localhost:5004/healthz && echo "Math Helper Backend OK"
+curl -f http://localhost:5003 && echo "Math Helper Frontend OK"
 curl -f http://localhost:9090/-/healthy && echo "Prometheus OK"
 curl -f http://localhost:9093/-/healthy && echo "Alertmanager OK"
 curl -f http://localhost:3000/api/health && echo "Grafana OK"

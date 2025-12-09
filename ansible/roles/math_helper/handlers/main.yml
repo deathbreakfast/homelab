@@ -1,0 +1,15 @@
+---
+- name: restart math_helper backend service
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_backend_service_name }}"
+    state: restarted
+    daemon_reload: true
+
+- name: restart math_helper frontend service
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_frontend_service_name }}"
+    state: restarted
+    daemon_reload: true
+

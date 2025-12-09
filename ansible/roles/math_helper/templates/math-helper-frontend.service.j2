@@ -1,0 +1,20 @@
+[Unit]
+Description=Math Helper Frontend (Vite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ math_helper_service_user }}
+Group={{ math_helper_service_group }}
+WorkingDirectory={{ math_helper_frontend_dir }}
+EnvironmentFile={{ math_helper_frontend_env_file }}
+ExecStart=/usr/bin/npm run dev -- --port {{ math_helper_frontend_port }} --host 0.0.0.0
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+SyslogIdentifier={{ math_helper_frontend_service_name }}
+
+[Install]
+WantedBy=multi-user.target
+
