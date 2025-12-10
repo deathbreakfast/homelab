@@ -26,3 +26,11 @@
     docker-compose -f docker-compose-logging.yml down
     docker-compose -f docker-compose-logging.yml up -d
   become_user: "{{ ansible_user }}"
+
+- name: restart journal-to-file service
+  systemd:
+    name: systemd-journal-to-file
+    state: restarted
+    daemon_reload: yes
+  become: true
+  ignore_errors: true

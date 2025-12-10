@@ -13,6 +13,8 @@ ExecStart={{ math_helper_backend_venv_dir }}/bin/flask --app app run --host 0.0.
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
 SyslogIdentifier={{ math_helper_backend_service_name }}
 
 [Install]

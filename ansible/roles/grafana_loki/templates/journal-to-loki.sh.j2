@@ -1,0 +1,17 @@
+#!/bin/bash
+# Script to forward systemd journal logs to files for Promtail
+LOG_DIR="/var/log/journal-streams"
+mkdir -p "$LOG_DIR"
+
+# Use journalctl with short format: "timestamp hostname unit[pid]: message"
+journalctl -f --no-tail -o short | while IFS= read -r line; do
+    # Extract unit name from journal line (format: Dec 09 14:30:00 hostname unit[pid]: message)
+    # Match pattern like "math-helper-backend[12345]:" or "math-helper-frontend.service[12345]:"
+    if [[ "$line" =~ ([a-zA-Z0-9@_.-]+(\.[a-zA-Z]+)?)\[[0-9]+\]:\ (.+)$ ]]; then
+        unit="${BASH_REMATCH[1]}"
+        message="${BASH_REMATCH[3]}"
+        # Clean up unit name (remove .service suffix for consistency)
+        unit="${unit%.service}"
+        echo "$line" >> "$LOG_DIR/${unit}.log"
+    fi
+done

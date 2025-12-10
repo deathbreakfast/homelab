@@ -43,7 +43,8 @@ nginx_services:
     subdomain: math
     display_name: "Math Helper"
     backend_host: "127.0.0.1"
-    backend_port: 5003
+    backend_port: 5003  # Frontend (Vite dev server)
+    api_backend_port: 5004  # Backend (Flask API)
     websocket: false
     description: "Interactive math learning application designed to strengthen basic arithmetic skills through guided curriculum, flash-card drills, and progress tracking with detailed analytics."
     logo_url: ""  # Custom service, no logo available

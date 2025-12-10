@@ -14,9 +14,19 @@ export default defineConfig({
       'math.home.net',
       '.home.com',
       '.home.net'
-    ]
+    ],
+    // Proxy API requests to backend (useful for local development)
+    proxy: {
+      '/api': {
+        target: 'http://localhost:{{ math_helper_backend_port }}',
+        changeOrigin: true,
+        secure: false
+      }
+    }
   }
 })
+
+
 
 
 

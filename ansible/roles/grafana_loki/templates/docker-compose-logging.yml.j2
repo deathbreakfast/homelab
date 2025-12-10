@@ -41,6 +41,8 @@ services:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /run/systemd/journal:/run/systemd/journal:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /var/log/journal-streams:/var/log/journal-streams:ro
     command: -config.file=/etc/promtail/config.yml
     networks:
       - logging

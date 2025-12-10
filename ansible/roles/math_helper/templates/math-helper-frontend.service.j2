@@ -13,6 +13,8 @@ ExecStart=/usr/bin/npm run dev -- --port {{ math_helper_frontend_port }} --host 
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
 SyslogIdentifier={{ math_helper_frontend_service_name }}
 
 [Install]

@@ -61,16 +61,27 @@ scrape_configs:
 {% endif %}
 
 {% if promtail_journal_logs %}
+# Note: Standard Promtail Docker image doesn't support journald natively
+# Using file-based workaround: journal logs are written to /var/log/journal-streams/*.log
+# by systemd-journal-to-file.service which pipes journalctl output
 - job_name: journal
-  journal:
-    max_age: 12h
-    labels:
-      job: systemd-journal
-  relabel_configs:
-    - source_labels: ['__journal__systemd_unit']
-      target_label: 'unit'
-    - source_labels: ['__journal__syslog_identifier']
-      target_label: 'service'
+  static_configs:
+    - targets:
+        - localhost
+      labels:
+        job: systemd-journal
+        __path__: /var/log/journal-streams/*.log
+  pipeline_stages:
+    - regex:
+        expression: '^(?P<timestamp>\w+\s+\d+\s+\d+:\d+:\d+)\s+(?P<hostname>\S+)\s+(?P<unit>\S+)\[(?P<pid>\d+)\]:\s+(?P<message>.*)'
+    - labels:
+        unit:
+        hostname:
+    - timestamp:
+        format: Jan 02 15:04:05
+        source: timestamp
+    - output:
+        source: message
 {% endif %}
 
 {% for log_dir in promtail_log_dirs %}

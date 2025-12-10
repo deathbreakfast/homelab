@@ -8,9 +8,10 @@ math_helper_app:
   frontend_port: 5003
 
 # Optional: Additional environment variables for backend
-# math_helper_backend_env:
-#   LOG_LEVEL: "INFO"
-#   DEBUG_ACHIEVEMENTS: "false"
+math_helper_backend_env:
+  LOG_LEVEL: "DEBUG"
+  FLASK_DEBUG: "1"
+  DEBUG_ACHIEVEMENTS: "false"
 
 # Optional: Additional environment variables for frontend
 # math_helper_frontend_env:

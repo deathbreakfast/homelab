@@ -1,0 +1,15 @@
+[Unit]
+Description=Forward systemd journal to log files for Promtail
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/journal-to-loki.sh
+Restart=always
+RestartSec=5
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

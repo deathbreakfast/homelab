@@ -254,7 +254,7 @@
         "type": "logs",
         "targets": [
           {
-            "expr": "{job=\"systemd-journal\", unit=\"math-helper-backend.service\"}",
+            "expr": "{job=\"systemd-journal\", filename=~\".*math-helper-backend.*\"}",
             "datasource": "Loki",
             "refId": "A"
           }
@@ -282,7 +282,7 @@
         "type": "logs",
         "targets": [
           {
-            "expr": "{job=\"systemd-journal\", unit=\"math-helper-frontend.service\"}",
+            "expr": "{job=\"systemd-journal\", filename=~\".*math-helper-frontend.*\"}",
             "datasource": "Loki",
             "refId": "A"
           }
@@ -310,7 +310,7 @@
         "type": "logs",
         "targets": [
           {
-            "expr": "{job=\"systemd-journal\", unit=\"math-helper-backend.service\"} |= \"ERROR\" | line_format \"{{.message}}\"",
+            "expr": "{job=\"systemd-journal\", filename=~\".*math-helper-backend.*\"} |= \"ERROR\" | line_format \"{{.message}}\"",
             "datasource": "Loki"
           }
         ],
@@ -330,7 +330,7 @@
         "type": "logs",
         "targets": [
           {
-            "expr": "{job=\"systemd-journal\", unit=\"math-helper-frontend.service\"} |= \"ERROR\" | line_format \"{{.message}}\"",
+            "expr": "{job=\"systemd-journal\", filename=~\".*math-helper-frontend.*\"} |= \"ERROR\" | line_format \"{{.message}}\"",
             "datasource": "Loki"
           }
         ],

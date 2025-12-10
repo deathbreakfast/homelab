@@ -75,6 +75,46 @@
   when: promtail_enabled
   notify: restart promtail
 
+- name: Create journal-to-loki script
+  template:
+    src: journal-to-loki.sh.j2
+    dest: /usr/local/bin/journal-to-loki.sh
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+  when: promtail_enabled and promtail_journal_logs
+
+- name: Create journal streams directory
+  file:
+    path: /var/log/journal-streams
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+  when: promtail_enabled and promtail_journal_logs
+
+- name: Create systemd service for journal to file forwarding
+  template:
+    src: systemd-journal-to-file.service.j2
+    dest: /etc/systemd/system/systemd-journal-to-file.service
+    owner: root
+    group: root
+    mode: '0644'
+  become: true
+  when: promtail_enabled and promtail_journal_logs
+  notify: restart journal-to-file service
+
+- name: Enable and start journal-to-file service
+  systemd:
+    name: systemd-journal-to-file
+    enabled: yes
+    state: started
+    daemon_reload: yes
+  become: true
+  when: promtail_enabled and promtail_journal_logs
+
 - name: Create Grafana configuration
   template:
     src: grafana.ini.j2
