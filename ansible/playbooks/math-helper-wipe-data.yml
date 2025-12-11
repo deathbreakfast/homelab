@@ -1,0 +1,123 @@
+---
+- name: Wipe Math Helper user data
+  hosts: rpi4b-01
+  become: true
+  tags:
+    - math_helper
+    - math_helper_wipe_data
+  
+  tasks:
+    - name: Set base directory variable with default
+      ansible.builtin.set_fact:
+        math_helper_base_dir: "{{ math_helper_base_dir | default('/opt/math-helper') }}"
+    
+    - name: Set remaining variables with defaults
+      ansible.builtin.set_fact:
+        math_helper_backend_dir: "{{ math_helper_backend_dir | default(math_helper_base_dir + '/backend') }}"
+        math_helper_backend_service_name: "{{ math_helper_backend_service_name | default('math-helper-backend') }}"
+        math_helper_user: "{{ math_helper_user | default('pi') }}"
+        math_helper_group: "{{ math_helper_group | default('pi') }}"
+        math_helper_backend_port: "{{ math_helper_app.backend_port | default(5004) }}"
+    
+    - name: Check if backend directory exists
+      ansible.builtin.stat:
+        path: "{{ math_helper_backend_dir }}"
+      register: backend_dir_stat
+      
+    - name: Fail if backend directory doesn't exist
+      ansible.builtin.fail:
+        msg: "Backend directory not found at {{ math_helper_backend_dir }}"
+      when: not backend_dir_stat.stat.exists
+    
+    - name: Stop math helper backend service
+      ansible.builtin.systemd:
+        name: "{{ math_helper_backend_service_name }}"
+        state: stopped
+      ignore_errors: true
+      register: stop_service
+    
+    - name: Find SQLite database files in backend directory
+      ansible.builtin.find:
+        paths: "{{ math_helper_backend_dir }}"
+        patterns: "*.db"
+        recurse: true
+      register: db_files
+      become_user: "{{ math_helper_user }}"
+    
+    - name: Display found database files
+      ansible.builtin.debug:
+        msg: "Found database files: {{ db_files.files | map(attribute='path') | list }}"
+      when: db_files.files | length > 0
+    
+    - name: Fail if no database files found
+      ansible.builtin.fail:
+        msg: "No database files found in {{ math_helper_backend_dir }}"
+      when: db_files.files | length == 0
+    
+    - name: Create backup of database files before deletion
+      ansible.builtin.copy:
+        src: "{{ item.path }}"
+        dest: "{{ item.path }}.backup.{{ ansible_date_time.epoch }}"
+        remote_src: true
+        owner: "{{ math_helper_user }}"
+        group: "{{ math_helper_group }}"
+        mode: "0644"
+      loop: "{{ db_files.files }}"
+      become_user: "{{ math_helper_user }}"
+      register: backup_result
+    
+    - name: Display backup information
+      ansible.builtin.debug:
+        msg: "Backed up {{ item.item.path }} to {{ item.dest }}"
+      loop: "{{ backup_result.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+    
+    - name: Delete database files
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ db_files.files }}"
+      become_user: "{{ math_helper_user }}"
+      register: delete_result
+    
+    - name: Display deletion results
+      ansible.builtin.debug:
+        msg: "Deleted database file: {{ item.item.path }}"
+      loop: "{{ delete_result.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+    
+    - name: Start math helper backend service
+      ansible.builtin.systemd:
+        name: "{{ math_helper_backend_service_name }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      register: start_service
+    
+    - name: Wait for service to be ready
+      ansible.builtin.wait_for:
+        port: "{{ math_helper_backend_port }}"
+        host: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
+        delay: 2
+        timeout: 30
+      ignore_errors: true
+    
+    - name: Display completion message
+      ansible.builtin.debug:
+        msg: |
+          Math Helper user data wipe completed successfully!
+          
+          Database files deleted:
+          {% for item in db_files.files %}
+          - {{ item.path }}
+          {% endfor %}
+          
+          Backups created:
+          {% for item in backup_result.results %}
+          - {{ item.dest }}
+          {% endfor %}
+          
+          The backend service has been restarted and should be ready for use.
+
