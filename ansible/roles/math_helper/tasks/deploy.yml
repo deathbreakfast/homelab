@@ -48,6 +48,17 @@
     - math_helper
     - math_helper_code
 
+- name: Reset local changes to match remote
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "git reset --hard origin/{{ math_helper_repo_version }}"
+    chdir: "{{ math_helper_base_dir }}"
+  when: math_helper_repo_exists.stat.exists
+  tags:
+    - math_helper
+    - math_helper_code
+
 - name: Deploy math_helper repository
   become: true
   become_user: "{{ math_helper_user }}"
@@ -56,7 +67,7 @@
     version: "{{ math_helper_repo_version }}"
     dest: "{{ math_helper_base_dir }}"
     update: true
-    force: false
+    force: true
   register: math_helper_git
   tags:
     - math_helper
