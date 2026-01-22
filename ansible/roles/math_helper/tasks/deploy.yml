@@ -1,4 +1,53 @@
 ---
+- name: Check if repository exists
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.stat:
+    path: "{{ math_helper_base_dir }}/.git"
+  register: math_helper_repo_exists
+  tags:
+    - math_helper
+    - math_helper_code
+
+- name: Fetch latest changes from repository
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "git fetch origin"
+    chdir: "{{ math_helper_base_dir }}"
+  register: math_helper_fetch
+  changed_when: false
+  when: math_helper_repo_exists.stat.exists
+  tags:
+    - math_helper
+    - math_helper_code
+
+- name: Get current HEAD commit
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "git rev-parse HEAD"
+    chdir: "{{ math_helper_base_dir }}"
+  register: math_helper_current_head
+  changed_when: false
+  when: math_helper_repo_exists.stat.exists
+  tags:
+    - math_helper
+    - math_helper_code
+
+- name: Get remote HEAD commit
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "git rev-parse origin/{{ math_helper_repo_version }}"
+    chdir: "{{ math_helper_base_dir }}"
+  register: math_helper_remote_head
+  changed_when: false
+  when: math_helper_repo_exists.stat.exists
+  tags:
+    - math_helper
+    - math_helper_code
+
 - name: Deploy math_helper repository
   become: true
   become_user: "{{ math_helper_user }}"
@@ -15,6 +64,53 @@
   notify:
     - restart math_helper backend service
     - restart math_helper frontend service
+
+- name: Get HEAD commit after git update
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.command:
+    cmd: "git rev-parse HEAD"
+    chdir: "{{ math_helper_base_dir }}"
+  register: math_helper_new_head
+  changed_when: false
+  when: math_helper_repo_exists.stat.exists
+  tags:
+    - math_helper
+    - math_helper_code
+
+- name: Force restart backend if commits differ and git module didn't detect change
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_backend_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when:
+    - math_helper_repo_exists.stat.exists
+    - math_helper_current_head.stdout is defined
+    - math_helper_remote_head.stdout is defined
+    - math_helper_new_head.stdout is defined
+    - math_helper_current_head.stdout != math_helper_new_head.stdout
+    - not (math_helper_git.changed | default(false))
+  tags:
+    - math_helper
+    - math_helper_code
+
+- name: Force restart frontend if commits differ and git module didn't detect change
+  become: true
+  ansible.builtin.systemd:
+    name: "{{ math_helper_frontend_service_name }}"
+    state: restarted
+    daemon_reload: true
+  when:
+    - math_helper_repo_exists.stat.exists
+    - math_helper_current_head.stdout is defined
+    - math_helper_remote_head.stdout is defined
+    - math_helper_new_head.stdout is defined
+    - math_helper_current_head.stdout != math_helper_new_head.stdout
+    - not (math_helper_git.changed | default(false))
+  tags:
+    - math_helper
+    - math_helper_code
 
 - name: Ensure Python virtual environment exists for backend
   become: true
@@ -48,13 +144,25 @@
     - math_helper
     - math_helper_dependencies
 
+- name: Check if package.json exists
+  become: true
+  become_user: "{{ math_helper_user }}"
+  ansible.builtin.stat:
+    path: "{{ math_helper_frontend_dir }}/package.json"
+  register: package_json_exists
+  tags:
+    - math_helper
+    - math_helper_dependencies
+
 - name: Install Node.js dependencies for frontend
   become: true
   become_user: "{{ math_helper_user }}"
   ansible.builtin.command:
     cmd: "npm install"
     chdir: "{{ math_helper_frontend_dir }}"
-    creates: "{{ math_helper_frontend_dir }}/node_modules"
+  when: package_json_exists.stat.exists
+  # Remove the 'creates' check so npm install runs when package.json changes
+  # npm install is idempotent and will only install missing dependencies
   notify: restart math_helper frontend service
   tags:
     - math_helper
@@ -73,4 +181,3 @@
   tags:
     - math_helper
     - math_helper_config
-

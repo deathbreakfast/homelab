@@ -15,6 +15,12 @@ export default defineConfig({
       '.home.com',
       '.home.net'
     ],
+    // HMR configuration for reverse proxy
+    hmr: {
+      host: 'math.home.com',
+      protocol: 'ws',
+      clientPort: 80
+    },
     // Proxy API requests to backend (useful for local development)
     proxy: {
       '/api': {
