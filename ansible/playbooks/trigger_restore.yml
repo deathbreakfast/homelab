@@ -1,6 +1,6 @@
 ---
 - name: Trigger Paperless-ngx restore from backup
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     restore_script_path: "/opt/backups/paperless/scripts/restore_paperless.sh"

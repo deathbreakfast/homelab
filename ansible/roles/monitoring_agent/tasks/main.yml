@@ -1,0 +1,91 @@
+---
+- name: node_exporter
+  ansible.builtin.apt:
+    name: [prometheus-node-exporter, jq, nvme-cli]
+    state: present
+  tags: [monitoring]
+
+- name: node_exporter enabled
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
+  when: ansible_service_mgr == "systemd"
+  tags: [monitoring]
+
+- name: Textfile metrics script (NVMe wear, swarm)
+  ansible.builtin.template:
+    src: homelab-textfile.sh.j2
+    dest: /usr/local/sbin/homelab-textfile
+    mode: "0755"
+  tags: [monitoring]
+
+- name: Textfile metrics every 5 minutes
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item.name }}"
+    content: "{{ item.content }}"
+    mode: "0644"
+  loop:
+    - name: homelab-textfile.service
+      content: |
+        [Unit]
+        Description=Homelab textfile metrics for node_exporter
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/homelab-textfile
+    - name: homelab-textfile.timer
+      content: |
+        [Unit]
+        Description=Homelab textfile metrics every 5 minutes
+        [Timer]
+        OnBootSec=1min
+        OnUnitActiveSec=5min
+        [Install]
+        WantedBy=timers.target
+  tags: [monitoring]
+
+- name: Timer on
+  ansible.builtin.systemd_service:
+    name: homelab-textfile.timer
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: ansible_service_mgr == "systemd"
+  tags: [monitoring]
+
+- name: Journal to Loki with Grafana Alloy
+  when: monitoring_promtail | bool
+  tags: [monitoring, logs]
+  block:
+    - name: Grafana apt key
+      ansible.builtin.get_url:
+        url: https://apt.grafana.com/gpg.key
+        dest: /etc/apt/keyrings/grafana.asc
+        mode: "0644"
+    - name: Grafana apt repo
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/grafana.list
+        content: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+        mode: "0644"
+      register: monitoring_grafana_repo
+    - name: Alloy
+      ansible.builtin.apt:
+        name: alloy
+        update_cache: "{{ monitoring_grafana_repo is changed }}"
+    - name: Alloy may read the journal
+      ansible.builtin.user:
+        name: alloy
+        groups: [systemd-journal, adm]
+        append: true
+    - name: Alloy config
+      ansible.builtin.template:
+        src: alloy.river.j2
+        dest: /etc/alloy/config.alloy
+        mode: "0644"
+      notify: Restart alloy
+    - name: Alloy on
+      ansible.builtin.systemd_service:
+        name: alloy
+        enabled: true
+        state: started
+      when: ansible_service_mgr == "systemd"

@@ -1,0 +1,11 @@
+---
+storage_data_disks: []
+storage_layout: lvm              # lvm | single
+storage_fs: ext4
+storage_vg: data
+storage_mounts:
+  - {path: /srv/tachyon, size: "80%VG"}
+  - {path: /srv/cache, size: "100%FREE"}
+# Safety: drives are only formatted when this is passed on the command line
+# (make storage HOST=forge-01 FORMAT=1) AND the drive is blank (no partitions, no signature).
+storage_allow_format: false

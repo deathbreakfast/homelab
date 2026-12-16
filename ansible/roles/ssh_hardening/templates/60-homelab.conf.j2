@@ -1,0 +1,13 @@
+# Managed by Ansible (homelab ssh_hardening role)
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+AllowUsers {{ ssh_allow_users | join(' ') }}
+X11Forwarding no
+# The swarm forwards credd sockets over ssh for remote boxes (ssh -R stream-local).
+AllowStreamLocalForwarding yes
+StreamLocalBindUnlink yes
+ClientAliveInterval 60
+ClientAliveCountMax 5
+MaxStartups 30:50:100

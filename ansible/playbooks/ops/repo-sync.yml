@@ -1,0 +1,30 @@
+---
+# make repo-sync [LIMIT=...]: fast-forward every clean checkout under ~/unified-field,
+# fetch the swarm's bare mirrors, and list what was left alone (dirty, ahead, diverged).
+# Never resets, stashes or switches branches.
+- name: Repo sync
+  hosts: linux_x86
+  become: true
+  become_user: "{{ admin_user }}"
+  tasks:
+    - name: Sync
+      ansible.builtin.shell: |
+        cd ~/unified-field 2>/dev/null || { echo "no ~/unified-field"; exit 0; }
+        for g in $(find . -maxdepth 4 -name .git -not -path './_wt-*' -not -path '*/target*' | sort); do
+          r=${g%/.git}; b=$(git -C "$r" symbolic-ref -q --short HEAD) || { echo "detached  $r"; continue; }
+          git -C "$r" fetch -q origin 2>/dev/null || { echo "nofetch   $r"; continue; }
+          if [ -n "$(git -C "$r" status --porcelain --untracked-files=no)" ]; then echo "dirty     $r ($b)"; continue; fi
+          up=$(git -C "$r" rev-parse -q --verify "@{u}") || { echo "noupstrm  $r ($b)"; continue; }
+          if git -C "$r" merge-base --is-ancestor HEAD "$up"; then
+            [ "$(git -C "$r" rev-parse HEAD)" = "$up" ] || { git -C "$r" merge -q --ff-only "$up" && echo "updated   $r ($b)"; }
+          else echo "ahead     $r ($b): $(git -C "$r" rev-list --count "$up"..HEAD) local commits"; fi
+        done
+        for m in /srv/tachyon/mirrors/*/*.git; do [ -d "$m" ] && git -C "$m" fetch -q --prune origin 2>/dev/null && echo "mirror    $m"; done
+        true
+      args:
+        executable: /bin/bash
+      register: sync
+      changed_when: "'updated' in sync.stdout"
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ sync.stdout_lines | reject('match', '^mirror') | list }} ({{ sync.stdout_lines | select('match', '^mirror') | list | length }} mirrors fetched)"

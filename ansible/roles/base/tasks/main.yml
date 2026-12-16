@@ -1,0 +1,118 @@
+---
+- name: Ubuntu only
+  ansible.builtin.assert:
+    that: ansible_distribution == "Ubuntu" and ansible_distribution_major_version | int >= 24
+    fail_msg: "base targets Ubuntu 24.04+; {{ inventory_hostname }} runs {{ ansible_distribution }} {{ ansible_distribution_version }}"
+  tags: [always]
+
+- name: Hostname matches the inventory (not settable inside a container)
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [base]
+
+- name: Timezone
+  community.general.timezone:
+    name: "{{ homelab_timezone }}"
+  tags: [base]
+
+- name: Upgrade packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: dist
+  tags: [base, apt]
+
+- name: Base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+  tags: [base, apt]
+
+- name: Every inventory host in /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} homelab inventory (ansible)"
+    unsafe_writes: true          # /etc/hosts is a bind mount in containers
+    block: |
+      {% for h in groups['all'] | sort if hostvars[h].ansible_host is defined %}
+      {{ hostvars[h].ansible_host }} {{ h }}.{{ homelab_domain }} {{ h }}
+      {% endfor %}
+  tags: [base]
+
+- name: Kernel settings (inotify for watchers, low swappiness for builds)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-homelab.conf
+    reload: true
+  loop: "{{ base_sysctl | dict2items }}"
+  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [base, sysctl]
+
+- name: Swap file
+  ansible.builtin.include_tasks: swap.yml
+  when:
+    - base_swapfile_gb | int > 0
+    - ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [base, swap]
+
+- name: Drop-in dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [/etc/systemd/journald.conf.d, /etc/needrestart/conf.d]
+  tags: [base]
+
+- name: Journald size cap
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/60-homelab.conf
+    content: |
+      [Journal]
+      SystemMaxUse={{ base_journal_max }}
+    mode: "0644"
+  notify: Restart journald
+  tags: [base]
+
+- name: needrestart lists services instead of prompting (keeps apt unattended)
+  ansible.builtin.copy:
+    dest: /etc/needrestart/conf.d/60-homelab.conf
+    content: "$nrconf{restart} = 'l';\n"
+    mode: "0644"
+  tags: [base]
+
+- name: Unattended security upgrades
+  ansible.builtin.template:
+    src: 52unattended-upgrades-homelab.j2
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-homelab
+    mode: "0644"
+  tags: [base, apt]
+
+- name: Unattended upgrades on/off
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "{{ '1' if base_unattended_upgrades else '0' }}";
+      APT::Periodic::AutocleanInterval "7";
+    mode: "0644"
+  tags: [base, apt]
+
+- name: Weekly TRIM and time sync on
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [fstrim.timer, chrony.service]
+  when: ansible_service_mgr == "systemd"
+  tags: [base]
+
+- name: SMART monitoring of every drive
+  ansible.builtin.systemd_service:
+    name: smartmontools
+    enabled: true
+    state: started
+  when: ansible_service_mgr == "systemd" and ansible_virtualization_role != "guest"
+  failed_when: false
+  tags: [base]

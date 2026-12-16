@@ -1,0 +1,5 @@
+---
+ipmi_host: ""
+ipmi_user: "{{ vault_ipmi_user | default('ADMIN') }}"
+ipmi_password: "{{ vault_ipmi_password | default('') }}"
+wol_mac: ""

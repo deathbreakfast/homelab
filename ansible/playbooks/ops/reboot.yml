@@ -1,0 +1,25 @@
+---
+# make reboot HOST=forge-01 [FORCE=1]: drain swarm jobs, reboot, health check.
+- name: Reboot
+  hosts: "{{ target | default('none') }}"
+  serial: 1
+  become: true
+  tasks:
+    - name: Drain
+      ansible.builtin.include_tasks: tasks/drain.yml
+    - name: Reboot
+      ansible.builtin.reboot:
+        reboot_timeout: 900
+    - name: Swarm back on (if enabled)
+      ansible.builtin.shell: XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled -q tachyon-swarm && XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user start tachyon-swarm || true
+      changed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+    - name: Doctor
+      ansible.builtin.script: files/doctor.sh
+      become: false
+      register: doctor
+      changed_when: false
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ doctor.stdout_lines }}"

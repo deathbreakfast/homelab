@@ -1,0 +1,25 @@
+---
+# Ubuntu 24.04 / 26.04 x86 machines (build servers and the desktop).
+ansible_user: "{{ admin_user }}"
+ansible_ssh_private_key_file: ~/.ssh/homelab_key
+
+# base
+base_swapfile_gb: 16                  # a safety net; builds should never live in swap
+base_unattended_upgrades: true        # security updates only
+base_auto_reboot: false               # reboots go through `make reboot` (drains the swarm)
+base_journal_max: 2G
+
+# firewall (ufw). Ports open to the LAN on every x86 host:
+firewall_lan_tcp_ports: [22]
+# node_exporter only to the monitoring hub:
+firewall_hub_tcp_ports: ["{{ node_exporter_port }}"]
+
+# devtools: what to install. Build servers run builds in the swarm's worker image, but the
+# host toolchain is what you use by hand (bench runs, tachyon-ci, debugging).
+devtools_rust: true
+devtools_node: true
+devtools_playwright: false            # workstations turn this on
+devtools_claude: true
+
+# monitoring_agent
+monitoring_promtail: true

@@ -1,0 +1,35 @@
+---
+# make update [LIMIT=...]: apt upgrades one machine at a time. Reboots only when the
+# kernel/libc asks for it, after draining swarm jobs. NOREBOOT=1 never reboots.
+- name: Update packages
+  hosts: linux_x86
+  serial: 1
+  become: true
+  tasks:
+    - name: Upgrade
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        autoremove: true
+      register: upd
+    - name: Reboot needed?
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: rr
+    - name: Drain, reboot, bring the swarm back
+      when: rr.stat.exists and not (noreboot | default(false) | bool)
+      block:
+        - name: Drain
+          ansible.builtin.include_tasks: tasks/drain.yml
+        - name: Reboot
+          ansible.builtin.reboot:
+            reboot_timeout: 900
+        - name: Swarm back on (if it is enabled)
+          ansible.builtin.shell: XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled -q tachyon-swarm && XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user start tachyon-swarm || true
+          when: inventory_hostname in groups['swarm_orchestrator'] | default([])
+          changed_when: false
+          become: true
+          become_user: "{{ admin_user }}"
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ 'upgraded' if upd is changed else 'already current' }}{{ ', rebooted' if rr.stat.exists and not (noreboot | default(false) | bool) else (', REBOOT PENDING' if rr.stat.exists else '') }}"

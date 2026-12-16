@@ -1,0 +1,27 @@
+---
+# Lint the new build-server/workstation code. The older Pi roles predate this config.
+profile: moderate
+exclude_paths:
+  - collections/
+  - .facts/
+  - roles/common/
+  - roles/docker/
+  - roles/raspberry_pi/
+  - roles/server/
+  - roles/desktop/
+  - roles/paperless_ngx/
+  - roles/paperless_backup/
+  - roles/paperless_gpt/
+  - roles/rclone/
+  - roles/houselights/
+  - roles/math_helper/
+  - roles/nginx_reverse_proxy/
+  - roles/grafana_loki/
+  - roles/prometheus_monitoring/
+skip_list:
+  # Settings like admin_user, tachyon_* and build_cache_* are shared by several roles on
+  # purpose (one value in group_vars feeds all of them), so they carry no role prefix.
+  - var-naming[no-role-prefix]
+  # Task names quote commands and units as typed (laptop-setup, tachyon-ci, credd).
+  - name[casing]
+  - name[template]

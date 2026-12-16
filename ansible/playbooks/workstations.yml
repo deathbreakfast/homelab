@@ -1,0 +1,23 @@
+---
+# The dual-boot Linux desktop: the same base and toolchain as a build server, plus
+# Playwright, VS Code and the ~/unified-field workspace.
+- name: Workstations
+  hosts: workstations
+  become: true
+  roles:
+    - {role: base, tags: [base]}
+    - {role: ssh_hardening, tags: [ssh]}
+    - {role: users, tags: [users]}
+    - {role: docker_engine, tags: [docker]}
+    - {role: devtools, tags: [devtools]}
+    - {role: firewall, tags: [firewall]}
+    - {role: monitoring_agent, tags: [monitoring]}
+    - {role: uf_workspace, tags: [workspace]}
+  vars:
+    base_auto_reboot: false
+
+- name: Workstations that are also swarm boxes
+  hosts: workstations:&swarm_workers
+  become: true
+  roles:
+    - {role: tachyon_worker, tags: [swarm]}

@@ -1,36 +1,9 @@
 ---
-- name: Apply common configuration to all hosts
-  hosts: all
-  become: true
-  roles:
-    - common
-    - grafana_loki
-    - prometheus_monitoring
-
-- name: Configure Raspberry Pi specific settings
-  hosts: raspberry_pis
-  become: true
-  roles:
-    - raspberry_pi
-    - docker
-    - rclone
-    - paperless_ngx
-    - paperless_backup
-
-- name: Configure desktop computers
-  hosts: desktop_computers
-  become: true
-  roles:
-    - desktop
-
-- name: Configure servers
-  hosts: servers
-  become: true
-  roles:
-    - server
-
-- name: Configure nginx reverse proxy on rpi4b-01
-  hosts: rpi4b-01
-  become: true
-  roles:
-    - nginx_reverse_proxy
+# Everything, each group with its own playbook. Limit to one machine with:
+#   make site LIMIT=forge-01
+- name: Raspberry Pis
+  ansible.builtin.import_playbook: pis.yml
+- name: Build servers
+  ansible.builtin.import_playbook: build-servers.yml
+- name: Workstations
+  ansible.builtin.import_playbook: workstations.yml

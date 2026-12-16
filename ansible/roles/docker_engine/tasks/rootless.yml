@@ -1,0 +1,116 @@
+---
+- name: AppArmor lets rootlesskit create a user namespace
+  ansible.builtin.template:
+    src: rootlesskit.apparmor.j2
+    dest: /etc/apparmor.d/usr.bin.rootlesskit
+    mode: "0644"
+  register: docker_apparmor
+
+- name: Load the AppArmor profile
+  ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/usr.bin.rootlesskit
+  when: docker_apparmor is changed
+  changed_when: true
+
+- name: Admin uid
+  ansible.builtin.command: "id -u {{ admin_user }}"
+  register: docker_uid
+  changed_when: false
+
+- name: Rootless data root on the data drive
+  ansible.builtin.file:
+    path: "{{ docker_rootless_data_root }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0710"
+
+- name: Rootless config dir
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/.config/docker"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+
+- name: Rootless daemon config
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: "/home/{{ admin_user }}/.config/docker/daemon.json"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  become: true
+  register: docker_rootless_cfg
+
+- name: Install the rootless daemon as a user service
+  ansible.builtin.command: dockerd-rootless-setuptool.sh install --skip-iptables
+  args:
+    creates: "/home/{{ admin_user }}/.config/systemd/user/docker.service"
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ docker_uid.stdout }}"
+
+- name: Rootless daemon enabled and running
+  ansible.builtin.systemd_service:
+    name: docker
+    scope: user
+    enabled: true
+    state: "{{ 'restarted' if docker_rootless_cfg is changed else 'started' }}"
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ docker_uid.stdout }}"
+
+- name: Point every shell at the rootless socket
+  ansible.builtin.copy:
+    dest: /etc/profile.d/60-docker-rootless.sh
+    content: |
+      # Managed by Ansible: rootless Docker for {{ admin_user }}
+      if [ "$(id -un)" = "{{ admin_user }}" ]; then
+        export DOCKER_HOST=unix:///run/user/{{ docker_uid.stdout }}/docker.sock
+      fi
+    mode: "0644"
+
+- name: Weekly prune (build cache, dangling images, old stopped containers; never tagged images)
+  ansible.builtin.copy:
+    dest: "/home/{{ admin_user }}/.config/systemd/user/{{ item.name }}"
+    content: "{{ item.content }}"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  loop:
+    - name: docker-prune.service
+      content: |
+        [Unit]
+        Description=Prune Docker build cache and dangling images
+        [Service]
+        Type=oneshot
+        Nice=19
+        IOSchedulingClass=idle
+        ExecStart=/usr/bin/docker builder prune -f --filter until=168h
+        ExecStart=/usr/bin/docker image prune -f
+        ExecStart=/usr/bin/docker container prune -f --filter until=48h
+    - name: docker-prune.timer
+      content: |
+        [Unit]
+        Description=Weekly Docker prune
+        [Timer]
+        OnCalendar=Sun 05:00
+        Persistent=true
+        [Install]
+        WantedBy=timers.target
+  when: docker_prune_weekly | bool
+
+- name: Prune timer on
+  ansible.builtin.systemd_service:
+    name: docker-prune.timer
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: started
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ docker_uid.stdout }}"
+  when: docker_prune_weekly | bool

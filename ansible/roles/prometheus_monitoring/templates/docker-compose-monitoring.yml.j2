@@ -15,6 +15,7 @@ services:
     volumes:
       - {{ prometheus_data_dir }}:/prometheus
       - {{ prometheus_config_dir }}/prometheus.yml:/etc/prometheus/prometheus.yml
+      - {{ prometheus_config_dir }}/alert_rules.yml:/etc/prometheus/alert_rules.yml
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'

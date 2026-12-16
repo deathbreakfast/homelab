@@ -1,0 +1,25 @@
+---
+# Settings every host shares. Secrets live in vault.yml next to this file (never committed).
+
+homelab_timezone: America/Los_Angeles
+homelab_lan_cidr: 192.168.0.0/23        # covers 192.168.0.x and 192.168.1.x (OPNsense LAN)
+homelab_domain: home.arpa               # names in /etc/hosts get <host>.home.arpa too
+
+# The admin account on Ubuntu x86 hosts. Make the same user in the Ubuntu installer.
+# It is also the swarm user: tachyon paths are ~/unified-field/..., so keep it the same
+# on every machine the swarm uses.
+admin_user: seanorourke
+admin_github_user: deathbreakfast       # bootstrap can import ssh keys from github.com/<user>.keys
+admin_ssh_pubkey_file: ~/.ssh/homelab_key.pub
+
+# Where the build cache lives. Change this one value when the NAS takes over.
+build_cache_host: "{{ groups['cache_servers'] | first }}"
+build_cache_port: 3900
+build_cache_bucket: sccache
+build_cache_region: garage
+
+# Prometheus/Loki hub (the Pi). Agents on other hosts push/scrape against it.
+monitoring_hub_host: "{{ groups['monitoring_hub'] | first }}"
+loki_host: "{{ hostvars[monitoring_hub_host].ansible_host }}"
+loki_port: 3100
+node_exporter_port: 9100

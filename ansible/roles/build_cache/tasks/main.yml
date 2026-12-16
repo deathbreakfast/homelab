@@ -1,0 +1,97 @@
+---
+- name: Admin uid (rootless Docker socket)
+  ansible.builtin.command: "id -u {{ admin_user }}"
+  register: build_cache_uid
+  changed_when: false
+  tags: [cache]
+
+- name: Garage directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0700"
+  loop:
+    - "{{ build_cache_dir }}"
+    - "{{ build_cache_dir }}/meta"
+    - "{{ build_cache_dir }}/data"
+    - "{{ build_cache_dir }}/etc"
+  tags: [cache]
+
+- name: RPC secret (made once, stays on this host)
+  ansible.builtin.shell: openssl rand -hex 32 > {{ build_cache_dir }}/etc/rpc_secret && chmod 600 {{ build_cache_dir }}/etc/rpc_secret
+  args:
+    creates: "{{ build_cache_dir }}/etc/rpc_secret"
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [cache]
+
+- name: Garage config
+  ansible.builtin.template:
+    src: garage.toml.j2
+    dest: "{{ build_cache_dir }}/etc/garage.toml"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  register: build_cache_cfg
+  tags: [cache]
+
+- name: Garage container
+  community.docker.docker_container:
+    docker_host: "unix:///run/user/{{ build_cache_uid.stdout }}/docker.sock"
+    name: garage
+    image: "{{ build_cache_image }}"
+    restart_policy: unless-stopped
+    recreate: "{{ build_cache_cfg is changed }}"
+    published_ports:
+      - "{{ build_cache_port }}:{{ build_cache_port }}"
+      - "127.0.0.1:{{ build_cache_admin_port }}:{{ build_cache_admin_port }}"
+    volumes:
+      - "{{ build_cache_dir }}/etc/garage.toml:/etc/garage.toml:ro"
+      - "{{ build_cache_dir }}/etc/rpc_secret:/etc/garage/rpc_secret:ro"
+      - "{{ build_cache_dir }}/meta:/var/lib/garage/meta"
+      - "{{ build_cache_dir }}/data:/var/lib/garage/data"
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [cache]
+
+- name: Layout, bucket and key (first run only)
+  ansible.builtin.shell: |
+    set -euo pipefail
+    g() { docker exec garage /garage "$@"; }
+    for i in $(seq 1 30); do g status >/dev/null 2>&1 && break; sleep 2; done
+    changed=0
+    if g layout show | grep -q 'No nodes currently have a role'; then
+      node=$(g node id -q | cut -d@ -f1)
+      g layout assign -z home -c {{ build_cache_capacity }} "$node"
+      g layout apply --version 1
+      changed=1
+    fi
+    if ! g bucket info {{ build_cache_bucket }} >/dev/null 2>&1; then
+      g bucket create {{ build_cache_bucket }}; changed=1
+    fi
+    if ! g key info {{ build_cache_key_name }} >/dev/null 2>&1; then
+      g key create {{ build_cache_key_name }}; changed=1
+    fi
+    g bucket allow --read --write {{ build_cache_bucket }} --key {{ build_cache_key_name }} >/dev/null
+    [ $changed = 1 ] && echo CHANGED || true
+  args:
+    executable: /bin/bash
+  environment:
+    DOCKER_HOST: "unix:///run/user/{{ build_cache_uid.stdout }}/docker.sock"
+  register: build_cache_init
+  changed_when: "'CHANGED' in build_cache_init.stdout"
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [cache]
+
+- name: Firewall, cache port open to the Linux build hosts only
+  community.general.ufw:
+    rule: allow
+    port: "{{ build_cache_port | string }}"
+    proto: tcp
+    src: "{{ hostvars[item].ansible_host }}"
+    comment: "build cache for {{ item }}"
+  loop: "{{ groups['linux_x86'] | default([]) }}"
+  tags: [cache, firewall]

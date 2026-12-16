@@ -84,3 +84,10 @@ id_ed25519*
 # Docker volumes and data
 docker-data/
 volumes/ 
+# Control node
+.venv/
+ansible/collections/
+ansible/.facts/
+
+# Bench results fetched by make bench BLOCK=fetch
+bench-results/

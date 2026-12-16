@@ -1,0 +1,190 @@
+---
+- name: systemd version
+  ansible.builtin.shell: systemctl --version | awk 'NR==1{print $2}'
+  register: tachyon_systemd
+  changed_when: false
+  tags: [swarm]
+
+- name: credd needs systemd {{ tachyon_min_systemd }}+ (Ubuntu 26.04 has it, 24.04 doesn't)
+  ansible.builtin.assert:
+    that: tachyon_systemd.stdout | int >= tachyon_min_systemd
+    fail_msg: "systemd {{ tachyon_systemd.stdout }} on {{ inventory_hostname }}: tachyon-credd needs {{ tachyon_min_systemd }}+. Install Ubuntu 26.04."
+  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [swarm]
+
+- name: TPM2 present? (without one, sealed secrets rely on the host key alone)
+  ansible.builtin.command: systemd-creds has-tpm2
+  register: tachyon_tpm
+  changed_when: false
+  failed_when: false
+  tags: [swarm]
+
+- name: TPM2 report
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'TPM2 found: credd secrets bind to the TPM and host key.' if tachyon_tpm.rc == 0 else
+         'No usable TPM2. Turn on fTPM in the BIOS (walkthrough step 1), or keep the root filesystem encrypted.' }}
+  tags: [swarm]
+
+- name: Python bits the swarm uses
+  ansible.builtin.apt:
+    name: [python3, python3-yaml, sqlite3, git, git-lfs]
+    state: present
+  tags: [swarm]
+
+- name: Is gh logged in for the admin user?
+  ansible.builtin.command: gh auth status
+  register: tachyon_gh
+  changed_when: false
+  failed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: git uses gh's login
+  ansible.builtin.command: gh auth setup-git
+  when: tachyon_gh.rc == 0
+  changed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: Tachyon checkout ({{ tachyon_ref }})
+  ansible.builtin.git:
+    repo: "{{ tachyon_repo_url }}"
+    dest: "{{ tachyon_checkout }}"
+    version: "{{ tachyon_ref }}"
+    update: false          # never moves a live checkout; `make swarm-update` does that on purpose
+  when: tachyon_gh.rc == 0
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: Not logged in to GitHub yet
+  ansible.builtin.debug:
+    msg: "Skipped the tachyon checkout: run `gh auth login` on {{ inventory_hostname }} (walkthrough step 6), then `make site LIMIT={{ inventory_hostname }}` again."
+  when: tachyon_gh.rc != 0
+  tags: [swarm]
+
+- name: Does the checkout exist?
+  ansible.builtin.stat:
+    path: "{{ tachyon_checkout }}/host/systemd/tachyon-swarm.service"
+  register: tachyon_have_checkout
+  tags: [swarm]
+
+- name: Swarm user units, straight from the checkout
+  ansible.builtin.copy:
+    src: "{{ tachyon_checkout }}/{{ item.src }}"
+    dest: "/home/{{ admin_user }}/.config/systemd/user/{{ item.name }}"
+    remote_src: true
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  loop: "{{ tachyon_units }}"
+  when: tachyon_have_checkout.stat.exists
+  tags: [swarm]
+
+- name: tachyon-ci on PATH for manual and bench runs (a wrapper; it finds ghci.py next to itself)
+  ansible.builtin.copy:
+    dest: "/home/{{ admin_user }}/.local/bin/tachyon-ci"
+    content: |
+      #!/usr/bin/env bash
+      exec "{{ tachyon_checkout }}/poc-py/bin/tachyon-ci" "$@"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  tags: [swarm]
+
+- name: Sealed-secret dir
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/.config/tachyon/credd"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0700"
+  tags: [swarm]
+
+- name: Which secrets are sealed
+  ansible.builtin.find:
+    paths: "/home/{{ admin_user }}/.config/tachyon/credd"
+    patterns: "*.cred"
+  register: tachyon_creds
+  tags: [swarm]
+
+- name: Admin uid
+  ansible.builtin.command: "id -u {{ admin_user }}"
+  register: tachyon_uid
+  changed_when: false
+  tags: [swarm]
+
+- name: tachyon-worker image present?
+  ansible.builtin.command: docker image inspect --format '{{ "{{" }}.Id{{ "}}" }}' tachyon-worker:latest
+  environment:
+    DOCKER_HOST: "unix:///run/user/{{ tachyon_uid.stdout }}/docker.sock"
+  register: tachyon_image
+  changed_when: false
+  failed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm, image]
+
+- name: Build the tachyon-worker image (about 10 GB, 20-40 min, runs in the background)
+  ansible.builtin.command: >-
+    systemd-run --user --unit tachyon-worker-firstbuild --collect
+    --property=Nice=10 bash -c 'exec "{{ tachyon_checkout }}/image/build.sh"'
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ tachyon_uid.stdout }}"
+    DOCKER_HOST: "unix:///run/user/{{ tachyon_uid.stdout }}/docker.sock"
+  when: tachyon_build_image and tachyon_have_checkout.stat.exists and tachyon_image.rc != 0
+  failed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm, image]
+
+- name: Nightly image rebuild timer
+  ansible.builtin.systemd_service:
+    name: tachyon-worker-rebuild.timer
+    scope: user
+    daemon_reload: true
+    enabled: "{{ tachyon_worker_rebuild_timer }}"
+    state: "{{ 'started' if tachyon_worker_rebuild_timer else 'stopped' }}"
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ tachyon_uid.stdout }}"
+  when: tachyon_have_checkout.stat.exists
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: credd and swarm on only after the cutover, and only with all 7 secrets sealed
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    scope: user
+    daemon_reload: true
+    enabled: "{{ tachyon_swarm_enabled }}"
+    state: "{{ 'started' if tachyon_swarm_enabled else 'stopped' }}"
+  loop: [tachyon-credd.service, tachyon-swarm.service]
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ tachyon_uid.stdout }}"
+  when: tachyon_have_checkout.stat.exists and (not tachyon_swarm_enabled or tachyon_creds.matched >= 7)
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: Swarm page and API reachable from your own machines
+  community.general.ufw:
+    rule: allow
+    port: "{{ swarm_api_port | string }}"
+    proto: tcp
+    src: "{{ item }}"
+    comment: swarm page
+  loop: "{{ swarm_clients }}"
+  tags: [swarm, firewall]
+
+- name: Swarm status
+  ansible.builtin.debug:
+    msg:
+      - "checkout: {{ 'yes' if tachyon_have_checkout.stat.exists else 'NO (gh auth login first)' }}"
+      - "worker image: {{ 'present' if tachyon_image.rc == 0 else 'building in the background, see: journalctl --user -u tachyon-worker-firstbuild -f' }}"
+      - "sealed secrets: {{ tachyon_creds.matched }} of 7"
+      - "swarm enabled: {{ tachyon_swarm_enabled }}"
+  tags: [swarm]

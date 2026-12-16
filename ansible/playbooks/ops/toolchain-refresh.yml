@@ -1,0 +1,46 @@
+---
+# make toolchain [LIMIT=...]: bring Rust/cargo tools/Node/claude to the pins in
+# group_vars/all/versions.yml, repair half-installed rustup components (the parallel-lane
+# race), and rebuild the worker image on the orchestrator.
+- name: Toolchains
+  hosts: linux_x86
+  become: true
+  tasks:
+    - name: Repair toolchains whose components went missing
+      ansible.builtin.shell: |
+        for t in $(rustup toolchain list | awk '{print $1}'); do
+          for c in {{ rust_components | join(' ') }}; do
+            rustup +"$t" component list --installed 2>/dev/null | grep -q "^$c" || {
+              rustup component remove --toolchain "$t" "$c" >/dev/null 2>&1
+              rustup component add --toolchain "$t" "$c" && echo "repaired $t $c"; }
+          done
+        done
+        true
+      environment:
+        PATH: "/home/{{ admin_user }}/.cargo/bin:/usr/bin:/bin"
+      register: repair
+      changed_when: "'repaired' in repair.stdout"
+      become: true
+      become_user: "{{ admin_user }}"
+    - name: Pinned toolchains and tools
+      ansible.builtin.include_role:
+        name: devtools
+    - name: One cargo -V per toolchain, so parallel lanes don't race rustup later
+      ansible.builtin.shell: for t in $(rustup toolchain list | awk '{print $1}'); do cargo +"$t" -V >/dev/null; done
+      environment:
+        PATH: "/home/{{ admin_user }}/.cargo/bin:/usr/bin:/bin"
+      changed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+
+- name: Worker image
+  hosts: swarm_orchestrator
+  become: true
+  become_user: "{{ admin_user }}"
+  tasks:
+    - name: Rebuild tachyon-worker now (background)
+      ansible.builtin.shell: XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user start --no-block tachyon-worker-rebuild
+      changed_when: true
+    - name: Follow it with
+      ansible.builtin.debug:
+        msg: "ssh {{ inventory_hostname }} journalctl --user -u tachyon-worker-rebuild -f"

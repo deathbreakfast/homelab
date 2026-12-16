@@ -1,0 +1,71 @@
+---
+- name: Bench tools
+  ansible.builtin.apt:
+    name: [fio, sysstat, bc, util-linux, hyperfine, stress-ng, numactl, hwloc, flex, bison, libelf-dev, libssl-dev]
+    state: present
+  tags: [bench]
+
+- name: Bench dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - "{{ bench_root }}"
+    - "{{ bench_root }}/scripts"
+    - "{{ bench_root }}/results"
+    - "{{ bench_root }}/work"
+  tags: [bench]
+
+- name: Harness scripts from the build-node-sim study
+  ansible.posix.synchronize:
+    src: "{{ bench_scripts_src }}"
+    dest: "{{ bench_root }}/scripts/"
+    rsync_opts: ["--chmod=Fu+x", "--exclude=m5d-setup-root.sh"]
+  become: false
+  tags: [bench]
+
+- name: Home rounds driver (H0-H3)
+  ansible.builtin.template:
+    src: "{{ role_path }}/files/home-bench.sh.j2"
+    dest: "{{ bench_root }}/scripts/home-bench.sh"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  tags: [bench]
+
+- name: Kernel source for the CPU calibration build
+  ansible.builtin.get_url:
+    url: "{{ bench_kernel_url }}"
+    dest: "{{ bench_root }}/scripts/linux-6.6.tar.xz"
+    owner: "{{ admin_user }}"
+    mode: "0644"
+  tags: [bench]
+
+- name: Benchmark repos (needs gh auth on the host)
+  ansible.builtin.git:
+    repo: "{{ item.url }}"
+    dest: "/home/{{ admin_user }}/unified-field/{{ item.path }}"
+    version: main
+    update: false
+  loop: "{{ bench_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  become: true
+  become_user: "{{ admin_user }}"
+  failed_when: false
+  register: bench_clone
+  tags: [bench]
+
+- name: Both commits of each repo present
+  ansible.builtin.shell: |
+    cd "/home/{{ admin_user }}/unified-field/{{ item.path }}" && git fetch -q origin && git cat-file -e {{ item.a }}^{commit} && git cat-file -e {{ item.b }}^{commit}
+  loop: "{{ bench_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [bench]

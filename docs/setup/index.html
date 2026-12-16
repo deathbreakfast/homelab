@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build server setup: forge-01</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+    --accent: #2f5d8a; --accent-soft: #e8eff6; --done: #2e7d4f; --warn: #9a5b00; --warn-soft: #fbf1e1;
+    --code-bg: #1e2124; --code-ink: #e6e6e3; --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151618; --panel: #1d1f22; --ink: #e8e8e4; --muted: #9a9a94; --line: #2e3034;
+      --accent: #7fb0de; --accent-soft: #1f2a35; --done: #6fcf97; --warn: #e3a64a; --warn-soft: #2d2518;
+      --code-bg: #0f1012; --code-ink: #e6e6e3; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1060px; margin: 0 auto; padding: 14px 20px 12px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .progress { height: 4px; background: var(--line); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: var(--done); transition: width .3s; }
+  main { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 210px 1fr; gap: 28px; }
+  main > div { min-width: 0; }
+  nav { position: sticky; top: 104px; align-self: start; font-size: 13px; }
+  nav a { display: flex; gap: 8px; align-items: baseline; color: var(--muted); text-decoration: none; padding: 4px 0; }
+  nav a:hover { color: var(--ink); }
+  nav a.done { color: var(--done); }
+  nav a .n { font-variant-numeric: tabular-nums; min-width: 18px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } nav { display: none; } }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; }
+  .inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: 14px var(--mono); }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  section.step { scroll-margin-top: 110px; }
+  .step h2 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 10px; }
+  .step h2 .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+  .step.done h2 .num { background: var(--done); color: #fff; }
+  .step .when { color: var(--muted); font-size: 13px; margin: 2px 0 10px 36px; }
+  .step .body { margin-left: 36px; }
+  .check { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; font-weight: 400; }
+  .check input { width: auto; }
+  ol, ul { padding-left: 20px; margin: 6px 0 10px; }
+  li { margin: 3px 0; }
+  p { margin: 6px 0 10px; }
+  code { font: 13px var(--mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+  .cmd { position: relative; margin: 8px 0 12px; }
+  .cmd .where { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 5px; min-height: 18px; }
+  .cmd pre { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 12px 14px; font: 13px/1.5 var(--mono); overflow-x: auto; white-space: pre; }
+  .cmd pre .v { color: #9fd3ff; }
+  .cmd button { position: absolute; right: 0; top: -4px; border: 0; border-radius: 6px; padding: 3px 10px; font: 12px system-ui; cursor: pointer; background: #3a3f45; color: #fff; }
+  .cmd button.ok { background: var(--done); }
+  .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 14px; }
+  .ok-note { border-left: 3px solid var(--done); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 8px 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  td code { white-space: nowrap; }
+  .hidden { display: none !important; }
+  .toolbar { display: flex; gap: 8px; margin-top: 12px; }
+  .toolbar button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Build server setup: <span data-v="host">forge-01</span></h1>
+    <div class="sub">From bare metal to a managed swarm host with 4 build slots. Fill in the fields once; every command below updates. Progress is saved in this browser.</div>
+    <div class="progress"><div id="prog"></div></div>
+  </div>
+</header>
+
+<main>
+<nav id="toc"></nav>
+<div>
+
+<div class="card" id="settings">
+  <div class="inputs">
+    <div><label for="ip">Server IP (DHCP reservation)</label><input id="ip" value="192.168.1.60"></div>
+    <div><label for="host">Server name in the inventory</label><input id="host" value="forge-01"></div>
+    <div><label for="user">Admin user (made in the installer)</label><input id="user" value="seanorourke"></div>
+    <div><label for="ipmi">BMC / IPMI IP (optional)</label><input id="ipmi" value=""></div>
+    <div><label for="disks">Data NVMe drives (step 6)</label><input id="disks" value="/dev/nvme1n1, /dev/nvme2n1"></div>
+    <div><label for="client">Your laptop/desktop IP</label><input id="client" value="192.168.1.41"></div>
+    <div><label for="gh">GitHub user</label><input id="gh" value="deathbreakfast"></div>
+    <div><label for="winuser">Windows user (for WSL backups)</label><input id="winuser" value="sean"></div>
+    <div><label for="specs">Hardware notes</label><input id="specs" value="EPYC build server"></div>
+  </div>
+  <div class="hint">Commands run on the <b>control node</b> (this laptop now, the Linux desktop later) unless the label says otherwise. The repo is <code>~/homelab</code> (github.com/deathbreakfast/homelab, branch <code>build-server</code> until it is merged).</div>
+  <div class="toolbar"><button id="reset">Reset progress</button></div>
+</div>
+
+<!-- 0 -->
+<section class="step card" id="s0" data-title="Before you wipe WSL">
+  <h2><span class="num">0</span>Before you wipe WSL<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Do this now, while WSL still exists. The Ansible secrets live only on this machine.</div>
+  <div class="body">
+    <p>Vault password, vault files and the homelab SSH key are never committed. Pack them up with the swarm database and copy everything to the Windows side:</p>
+    <div class="cmd" data-where="laptop (WSL)"><pre>cd ~ && tar czf homelab-secrets-$(date +%F).tgz \
+  .vault_password.txt .ssh/homelab_key .ssh/homelab_key.pub homelab_paperless_vault.yml.bak \
+  homelab/ansible/inventory/group_vars/all/vault.yml \
+  homelab/ansible/inventory/group_vars/raspberry_pis/vault.yml
+sqlite3 ~/.local/state/tachyon/swarm.db ".backup $HOME/swarm-$(date +%F).db"
+mkdir -p /mnt/c/Users/{{winuser}}/wsl-backup && cp ~/homelab-secrets-*.tgz ~/swarm-*.db /mnt/c/Users/{{winuser}}/wsl-backup/</pre></div>
+    <p>Pack the workspace's home config and any unpushed work (the new Linux install imports it with <code>laptop-setup import</code>):</p>
+    <div class="cmd" data-where="laptop (WSL)"><pre>~/unified-field/tools/workspace/laptop-setup export ~/uf-export.tgz && cp ~/uf-export.tgz /mnt/c/Users/{{winuser}}/wsl-backup/</pre></div>
+    <p>Also run the laptop benchmark (L1, about 2 hours, nothing else building) so "this machine" has a controlled number. Commands are in <code>docs/benchmarks/home-build-node.md</code>, section L1.</p>
+    <div class="note">The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal on this machine. Don't copy them; you seal fresh ones on the server in step 9.</div>
+  </div>
+</section>
+
+<!-- 1 -->
+<section class="step card" id="s1" data-title="BIOS and BMC">
+  <h2><span class="num">1</span>BIOS and BMC<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">At the server, with a monitor, before installing anything.</div>
+  <div class="body">
+    <ol>
+      <li><b>TPM on</b>: AMD fTPM (or the board's TPM module). The swarm's credential daemon seals its secrets to it, so nothing is typed after a reboot.</li>
+      <li><b>SVM (AMD-V) on</b>, and IOMMU on.</li>
+      <li><b>Restore on AC power loss: Power On</b>, so it comes back after an outage.</li>
+      <li><b>BMC / IPMI</b>: give it a fixed address (step 2), change the default password, note the MAC. Put the IP in the field above if you want <code>make power</code>.</li>
+      <li>Boot order: USB first for the install, then the boot SSD.</li>
+      <li>Run one pass of MemTest86 from USB. A bad DIMM shows up later as random compiler crashes, which are miserable to chase.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="step card" id="s2" data-title="Fixed addresses in OPNsense">
+  <h2><span class="num">2</span>Fixed addresses in OPNsense<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">OPNsense web UI, 192.168.0.1.</div>
+  <div class="body">
+    <ol>
+      <li>Services → DHCPv4 → LAN → Static mappings → <b>+</b>.</li>
+      <li>MAC of the server's main NIC → <code data-v="ip">192.168.1.60</code>, hostname <code data-v="host">forge-01</code>.</li>
+      <li>Same for the BMC's MAC → its own address.</li>
+      <li>Save, Apply. (The MAC is on the BIOS network page, or run <code>ip link</code> after step 3.)</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="step card" id="s3" data-title="Install Ubuntu Server 26.04">
+  <h2><span class="num">3</span>Install Ubuntu Server 26.04<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">26.04, not 24.04: the swarm's credd needs systemd 256+, and 24.04 ships 255.</div>
+  <div class="body">
+    <ol>
+      <li>Download the 26.04 LTS server ISO from ubuntu.com and write it to a USB stick (Rufus or balenaEtcher on Windows).</li>
+      <li>Installer choices:
+        <ul>
+          <li>Type: <b>Ubuntu Server</b> (not minimized).</li>
+          <li>Network: DHCP; it picks up the reservation from step 2.</li>
+          <li>Storage: <b>Custom layout</b>. Install on the <b>boot SSD only</b>, LVM is fine. <b>Leave the data NVMe drives untouched</b>: no partitions. Ansible formats them in step 6 and refuses any drive that has something on it.</li>
+          <li>Profile: server name <code data-v="host">forge-01</code>, username <code data-v="user">seanorourke</code>. Keep that username: the swarm's paths are <code>/home/&lt;user&gt;/unified-field/…</code>.</li>
+          <li>SSH: <b>Install OpenSSH server</b>. Optionally import keys from GitHub (<code data-v="gh">deathbreakfast</code>).</li>
+          <li>Featured snaps: none.</li>
+        </ul>
+      </li>
+      <li>Reboot, remove the USB stick, then check you can reach it:</li>
+    </ol>
+    <div class="cmd" data-where="control node"><pre>ping -c 3 {{ip}} && ssh {{user}}@{{ip}} 'hostnamectl; systemctl --version | head -1'</pre></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="step card" id="s4" data-title="Control node and inventory">
+  <h2><span class="num">4</span>Control node and inventory<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Once per control node (again on the Linux desktop after the switch: restore the step 0 backup first).</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && git fetch origin && git checkout build-server && git pull --ff-only
+make setup</pre></div>
+    <p><code>make setup</code> builds <code>.venv</code> with Ansible, installs the collections and tells you if the vault password, vault files or <code>~/.ssh/homelab_key</code> are missing.</p>
+    <p>On a fresh Linux control node, restore the backup from step 0 first:</p>
+    <div class="cmd" data-where="new Linux install"><pre>cd ~ && tar xzf /path/to/wsl-backup/homelab-secrets-*.tgz && chmod 600 ~/.vault_password.txt ~/.ssh/homelab_key</pre></div>
+    <p>Point the inventory at the server and let your machine reach the swarm page:</p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab/ansible/inventory
+sed -i 's/^ansible_host: .*/ansible_host: {{ip}}/' host_vars/{{host}}.yml
+sed -i 's/^swarm_clients: \[\].*/swarm_clients: [{{client}}]/' group_vars/swarm_orchestrator/vars.yml
+sed -i 's/^hardware_notes: .*/hardware_notes: "{{specs}}"/' host_vars/{{host}}.yml
+sed -i 's/^ipmi_host: .*/ipmi_host: "{{ipmi}}"/' host_vars/{{host}}.yml</pre></div>
+    <div class="if-renamed hidden">
+      <div class="note">You picked a name other than forge-01. Rename it in the inventory first:</div>
+      <div class="cmd" data-where="control node"><pre>cd ~/homelab/ansible/inventory
+git mv host_vars/forge-01.yml host_vars/{{host}}.yml
+sed -i 's/forge-01/{{host}}/g' hosts.yml host_vars/{{host}}.yml</pre></div>
+    </div>
+    <p>A short ssh name for day-to-day use:</p>
+    <div class="cmd" data-where="control node"><pre>cat >> ~/.ssh/config &lt;&lt;'EOF'
+
+Host {{host}}
+  HostName {{ip}}
+  User {{user}}
+  IdentityFile ~/.ssh/homelab_key
+EOF</pre></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="step card" id="s5" data-title="Bootstrap">
+  <h2><span class="num">5</span>Bootstrap (the only time you type a password)<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Asks twice for the installer password: once for SSH, once for sudo.</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make bootstrap HOST={{host}}</pre></div>
+    <p>It installs <code>~/.ssh/homelab_key.pub</code>, gives <code data-v="user">seanorourke</code> passwordless sudo and sets the hostname. From here on Ansible logs in with the key. Check:</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'sudo -n true && echo key + sudo OK'</pre></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="step card" id="s6" data-title="Data drives">
+  <h2><span class="num">6</span>Data drives<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Before the first full run, so builds, Docker and the cache land on NVMe and not the boot SSD.</div>
+  <div class="body">
+    <p>Find the data drives (the ones with no mount points):</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} lsblk -o NAME,MODEL,SIZE,SERIAL,MOUNTPOINTS</pre></div>
+    <p>Put their names in the "Data NVMe drives" field above, then:</p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && sed -i 's|^storage_data_disks: .*|storage_data_disks: [{{disklist}}]|' ansible/inventory/host_vars/{{host}}.yml
+make storage HOST={{host}} FORMAT=1</pre></div>
+    <p>One LVM volume group across the drives: 80% for <code>/srv/tachyon</code> (worktrees, targets, Docker, mirrors), the rest for <code>/srv/cache</code> (the build cache). <code>~/.cache</code> and <code>~/unified-field/_wt-tachyon</code> are bind-mounted onto <code>/srv/tachyon</code>, so the swarm's targets never fill the boot SSD.</p>
+    <div class="note">Safe by design: it formats only drives with no partition table and no filesystem signature. A drive with anything on it stops the run with a message, and nothing is touched.</div>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'df -h /srv/tachyon /srv/cache; findmnt ~/.cache'</pre></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="step card" id="s7" data-title="First full run">
+  <h2><span class="num">7</span>First full run<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">30–60 min the first time (Rust toolchains and cargo tools). Then a GitHub login and a second run.</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make build-servers LIMIT={{host}},monitoring_hub</pre></div>
+    <p>(<code>monitoring_hub</code> in the limit lets the same run add the server to Prometheus on rpi4b-01. Later, before changing a working machine, <code>make check LIMIT={{host}}</code> shows what a run would change; on a blank machine it can't, because each step depends on the one before.)</p>
+    <p>This sets up: upgrades and security auto-updates, SSH hardening and fail2ban, the firewall (LAN only), rootless Docker, the full toolchain (Rust 1.100.1 plus the nightlies the repos pin, cargo-leptos, sccache, cargo-deny, dylint, Node 20/22/24, claude), the LAN build cache, node_exporter and journal shipping to the Pi, and the swarm volumes and units (left off until step 11).</p>
+    <p>The tachyon checkout and the benchmark repos are private, so the server needs a GitHub login. Do it once, then run again:</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} 'gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git'</pre></div>
+    <div class="cmd" data-where="control node"><pre>make build-servers LIMIT={{host}},monitoring_hub</pre></div>
+    <p>The second run clones tachyon (<code>feat/swarm-0.2</code>), clones the benchmark repos, and starts building the <code>tachyon-worker</code> image in the background (~10 GB, 20–40 min). Follow it:</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} journalctl --user -u tachyon-worker-firstbuild -f</pre></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="step card" id="s8" data-title="Health and hardware report">
+  <h2><span class="num">8</span>Health and hardware report<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Any time. A FAIL line fails the run.</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make health LIMIT={{host}}
+make facts LIMIT={{host}}</pre></div>
+    <p>Green looks like: Ubuntu 26.04 with systemd 256+, TPM2 present, <code>/srv/tachyon</code> on the NVMe volume group with hundreds of GB free, NVMe wear in single digits, linger on, Docker answering in rootless mode, the worker image present, every tool with a version, both bind mounts on <code>/dev/mapper/data-…</code>, and the build cache answering.</p>
+    <p><code>make facts</code> writes <code>docs/hosts/<span data-v="host">forge-01</span>.md</code> with the CPU, DIMMs, drives and how many build slots the hardware supports by the build-node study's rule (44 GiB and 4+ cores per slot, plus 16 GiB for the host). Commit it.</p>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="step card" id="s9" data-title="Seal the swarm's secrets">
+  <h2><span class="num">9</span>Seal the swarm's secrets<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">On the server, as yourself (not sudo). Each command reads one value: paste it, press Enter, then Ctrl-D.</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}}</pre></div>
+    <div class="cmd" data-where="on the server"><pre>cd ~/unified-field/L4-composers/tachyon
+host/credd/seal-secret claude-token          # output of: claude setup-token
+host/credd/seal-secret github-app-pem &lt; ~/app.pem   # the swarm's GitHub App key (copy it over, then delete it)
+host/credd/seal-secret github-app-id         # the App's numeric id
+host/credd/seal-secret fork-pat              # same PAT the laptop swarm uses
+host/credd/seal-secret magnon-token          # Magnon agent profile token
+host/credd/seal-secret upstream-gh-token     # your own gh token: gh auth token
+host/credd/seal-secret git-read-pat          # fine-grained PAT: Contents read + Metadata read
+ls ~/.config/tachyon/credd/                  # 7 .cred files</pre></div>
+    <div class="ok-note">With the TPM on, each secret is bound to this machine's TPM and host key. A stolen drive can't unseal them.</div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="step card" id="s10" data-title="Benchmarks">
+  <h2><span class="num">10</span>Benchmarks<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Before the cutover, while the server is idle. About 7 hours for H0–H3. Wait for the worker image build to finish first (it would skew H0).</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} systemctl --user is-active tachyon-worker-firstbuild   # want: inactive</pre></div>
+    <table>
+      <tr><th>Block</th><th>What</th><th>Time</th></tr>
+      <tr><td>H0</td><td>Kernel build on 8 cores and all cores, fio on the NVMe volume, hardware details</td><td>~45 min</td></tr>
+      <tr><td>H1</td><td>One worker on 8 cores: Magnon, Polaron, Valence cold + warm; Magnon e2e startup</td><td>~3 h</td></tr>
+      <tr><td>H2</td><td>Four workers at once (the 4-slot layout), cold then warm</td><td>~2 h</td></tr>
+      <tr><td>H3</td><td>LAN sccache: empty cache vs warm cache on a fresh target</td><td>~1.5 h</td></tr>
+    </table>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make bench HOST={{host}} BLOCK=all
+ssh -t {{host}} tmux attach -t bench        # watch; detach with Ctrl-b d</pre></div>
+    <div class="cmd" data-where="control node"><pre>make bench HOST={{host}} BLOCK=fetch      # results land in ./bench-results/{{host}}/</pre></div>
+    <p>Fill in the comparison table in <code>docs/benchmarks/home-build-node.md</code> against the AWS Zen 4 / Zen 5 / c7a numbers and the laptop's L1 run, and set <code>tachyon_build_slots</code> from what H2 shows.</p>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="step card" id="s11" data-title="Swarm cutover">
+  <h2><span class="num">11</span>Swarm cutover<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Moves the orchestrator from the laptop to the server. Never run both: they'd fight over the same tasks.</div>
+  <div class="body">
+    <p><b>a.</b> Stop the swarm on the laptop (running jobs on the laptop finish or are lost; pick a quiet moment):</p>
+    <div class="cmd" data-where="laptop"><pre>systemctl --user disable --now tachyon-swarm-watchdog.timer tachyon-swarm tachyon-credd</pre></div>
+    <p><b>b.</b> Copy the database and the live config to the server, and convert the database:</p>
+    <div class="cmd" data-where="laptop"><pre>scp ~/.local/state/tachyon/swarm.db {{host}}:/tmp/old-swarm.db
+scp ~/unified-field/_wt-laptop/tachyon-live-0-2/poc-py/swarm.toml {{host}}:unified-field/L4-composers/tachyon/poc-py/swarm.toml
+ssh {{host}} 'cd ~/unified-field/L4-composers/tachyon/poc-py && python3 -m tachyon_swarm migrate-db /tmp/old-swarm.db ~/.local/state/tachyon/swarm.db'</pre></div>
+    <p><b>c.</b> Edit <code>swarm.toml</code> on the server for its new home:</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} nano unified-field/L4-composers/tachyon/poc-py/swarm.toml</pre></div>
+    <p>Set these near the top (replace any existing lines), and replace the <code>[[boxes]]</code> list with the server's own box. Remove the old <code>laptop</code> box and the AWS boxes.</p>
+    <div class="cmd" data-where="swarm.toml"><pre>host = "{{ip}}"
+api_url = "http://{{ip}}:8737"
+write_clients = ["{{client}}"]
+credd_orchestrator_socket = "/run/user/1000/tachyon-credd/orchestrator.sock"
+
+[[boxes]]
+name = "{{host}}"
+kind = "docker"
+hourly_usd = 0
+build_slots = 4</pre></div>
+    <div class="note">Check the uid in the socket path: <code>ssh {{host}} id -u</code>. It is 1000 for the first user the installer makes.</div>
+    <p><b>d.</b> Turn the services on through Ansible (so they stay on after every future run):</p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && sed -i 's/^tachyon_swarm_enabled: .*/tachyon_swarm_enabled: true/' ansible/inventory/group_vars/swarm_orchestrator/vars.yml
+make build-servers LIMIT={{host}}
+make swarm ACTION=status</pre></div>
+    <p><b>e.</b> Open the swarm page: <a data-href="http://{{ip}}:8737" href="#">http://<span data-v="ip">192.168.1.60</span>:8737</a>. Then give your laptop the token for <code>tachyon test</code> runs:</p>
+    <div class="cmd" data-where="laptop"><pre>mkdir -p ~/.config/tachyon && scp {{host}}:.config/tachyon/host-token ~/.config/tachyon/host-token && chmod 600 ~/.config/tachyon/host-token</pre></div>
+    <p><b>f.</b> Nightly backup of <code>swarm.db</code> to the same encrypted Google Drive remote the Pi uses (copies the Pi's rclone config across without printing it):</p>
+    <div class="cmd" data-where="control node"><pre>ssh -i ~/.ssh/homelab_key pi@192.168.1.51 sudo cat /etc/rclone/rclone.conf \
+  | ssh {{host}} 'mkdir -p ~/.config/rclone && umask 077 && cat > ~/.config/rclone/rclone.conf'
+cd ~/homelab && make backup-swarm
+ssh {{host}} swarm-backup     # one run now to prove it works</pre></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="step card" id="s12" data-title="The Pis">
+  <h2><span class="num">12</span>The Pis<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Make sure the existing machines still answer, and that the Pi's Prometheus watches the server.</div>
+  <div class="body">
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab/ansible && ../.venv/bin/ansible raspberry_pis -m ping</pre></div>
+    <p>If one doesn't answer, its IP in <code>ansible/inventory/hosts.yml</code> is stale (the README and inventory disagree for rpi4b-01: .1.51 vs .0.45). Fix it, then dry-run the Pi playbook to confirm nothing unexpected would change:</p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make check LIMIT=raspberry_pis</pre></div>
+    <div class="ok-note">Fixed on this branch: paperless and its backups now run only on <code>rpi4b-01</code>, and the Prometheus/Grafana stack only on the monitoring hub. The old site.yml would have put them on every Pi and every new server.</div>
+    <p>Step 7's run already added the server to Prometheus on rpi4b-01 with alerts for: server down, under 80 GB free on <code>/srv/tachyon</code>, NVMe wear over 80%, OOM kills, CPU over 90 °C, and the swarm enabled but not running. Grafana: <a href="http://192.168.1.51:3000">http://192.168.1.51:3000</a>.</p>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="step card" id="s13" data-title="Adding the next machine">
+  <h2><span class="num">13</span>Adding the next machine<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">The 1-slot server in a month or two, and the Linux desktop. Same steps 1–8, one file to copy.</div>
+  <div class="body">
+    <p><b>1-slot server (forge-02):</b></p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab/ansible/inventory && cp host_vars/forge-02.yml.example host_vars/forge-02.yml
+nano host_vars/forge-02.yml      # ansible_host, storage_data_disks
+nano hosts.yml                   # uncomment forge-02 under build_servers and swarm_workers
+cd ~/homelab && make bootstrap HOST=forge-02 && make storage HOST=forge-02 FORMAT=1 && make build-servers LIMIT=forge-02</pre></div>
+    <p>It uses <span data-v="host">forge-01</span>'s build cache over the LAN and trusts the orchestrator's ssh key. Register it with the swarm:</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'cd ~/unified-field/L4-composers/tachyon/poc-py && python3 -m tachyon_swarm box add {{user}}@forge-02 --name forge-02 --power none'</pre></div>
+    <p><b>Desktop (Ubuntu 26.04):</b> copy <code>host_vars/desktop.yml.example</code> to <code>desktop.yml</code>, uncomment <code>desktop</code> under <code>workstations</code>, then <code>make bootstrap HOST=desktop && make workstations LIMIT=desktop</code>. That adds Playwright, VS Code and clones all of <code>~/unified-field</code> with <code>laptop-setup</code>. Running Ansible on the desktop itself? Set <code>ansible_connection: local</code> in its host_vars instead of an IP.</p>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="step card" id="s14" data-title="Day-to-day commands">
+  <h2><span class="num">14</span>Day-to-day commands<label class="check"><input type="checkbox">read</label></h2>
+  <div class="when">All from <code>~/homelab</code>. Add <code>LIMIT=&lt;host&gt;</code> to target one machine.</div>
+  <div class="body">
+    <table>
+      <tr><th>Command</th><th>What it does</th></tr>
+      <tr><td><code>make health</code></td><td>Doctor table per machine: disk, NVMe wear, Docker, units, secrets, cache, tools</td></tr>
+      <tr><td><code>make swarm ACTION=status</code></td><td>Swarm units, running job containers, <code>tachyon_swarm status</code>. Also <code>start</code>, <code>stop</code>, <code>restart</code>, <code>logs</code></td></tr>
+      <tr><td><code>make swarm ACTION=update REF=main</code></td><td>Fast-forward the server's tachyon checkout and restart the swarm</td></tr>
+      <tr><td><code>make update</code></td><td>apt upgrades one machine at a time; drains swarm jobs and reboots only when needed (<code>NOREBOOT=1</code> never reboots)</td></tr>
+      <tr><td><code>make reboot HOST=…</code></td><td>Stop the swarm, wait for running jobs (up to 2 h, <code>FORCE=1</code> skips), reboot, doctor</td></tr>
+      <tr><td><code>make cleanup</code></td><td>Delete cargo targets idle 3+ days (not while anything builds), old tachyon-ci runs, Docker build cache; <code>DEEP=1</code> also old images</td></tr>
+      <tr><td><code>make repo-sync</code></td><td>Fast-forward every clean checkout, fetch the swarm mirrors, list dirty or ahead repos (never touches them)</td></tr>
+      <tr><td><code>make toolchain</code></td><td>Bring Rust, cargo tools, Node and claude to the pins in <code>versions.yml</code>, repair broken rustup components, rebuild the worker image</td></tr>
+      <tr><td><code>make cache</code></td><td>Build-cache size and sccache hit rates; <code>RESET=1</code> empties it</td></tr>
+      <tr><td><code>make postgres ACTION=up</code></td><td>The <code>uf-ci-postgres</code> container for manual gate runs; <code>repair</code> fixes the lost-network bug</td></tr>
+      <tr><td><code>make facts</code></td><td>Hardware report and supported build slots → <code>docs/hosts/</code></td></tr>
+      <tr><td><code>make power HOST=… ACTION=status</code></td><td>BMC power status/on/off/soft, or <code>wake</code> (Wake-on-LAN)</td></tr>
+      <tr><td><code>make bench HOST=… BLOCK=H0</code></td><td>Start a benchmark block in tmux; <code>BLOCK=fetch</code> copies results back</td></tr>
+      <tr><td><code>make lint</code></td><td>Syntax check and ansible-lint before committing playbook changes</td></tr>
+    </table>
+    <p>When the tachyon image's versions change (its Dockerfile <code>ARG</code>s), change <code>ansible/inventory/group_vars/all/versions.yml</code> to match and run <code>make toolchain</code>. When the NAS takes over the build cache, run the cache role there and change <code>build_cache_host</code> in <code>group_vars/all/vars.yml</code>.</p>
+  </div>
+</section>
+
+</div>
+</main>
+
+<script>
+(() => {
+  const KEY = 'homelab-setup-v1';
+  const fields = ['ip', 'host', 'user', 'ipmi', 'disks', 'client', 'gh', 'winuser', 'specs'];
+  const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+  state.v = state.v || {}; state.done = state.done || {};
+
+  const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const vals = () => {
+    const v = {};
+    for (const f of fields) v[f] = document.getElementById(f).value.trim();
+    v.disklist = v.disks.split(/[\s,]+/).filter(Boolean).join(', ');
+    return v;
+  };
+
+  // Keep each command block's template, then render it from the fields.
+  const blocks = [...document.querySelectorAll('.cmd pre')];
+  blocks.forEach(pre => { pre.dataset.tpl = pre.textContent; });
+  document.querySelectorAll('.cmd').forEach(c => {
+    const w = document.createElement('div'); w.className = 'where'; w.textContent = c.dataset.where || 'control node';
+    c.prepend(w);
+    const b = document.createElement('button'); b.textContent = 'Copy'; c.append(b);
+    b.addEventListener('click', async () => {
+      const text = c.querySelector('pre').innerText;
+      try { await navigator.clipboard.writeText(text); }
+      catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+      b.textContent = 'Copied'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('ok'); }, 1400);
+    });
+  });
+
+  function render() {
+    const v = vals();
+    blocks.forEach(pre => {
+      pre.innerHTML = esc(pre.dataset.tpl).replace(/\{\{(\w+)\}\}/g, (m, k) => k in v ? `<span class="v">${esc(v[k] || '<' + k + '>')}</span>` : m);
+    });
+    document.querySelectorAll('[data-v]').forEach(el => { el.textContent = v[el.dataset.v] || el.textContent; });
+    document.querySelectorAll('[data-href]').forEach(a => { a.href = a.dataset.href.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] || m); });
+    document.querySelectorAll('.if-renamed').forEach(el => el.classList.toggle('hidden', v.host === 'forge-01'));
+    document.title = `Build server setup: ${v.host}`;
+    state.v = v; save();
+  }
+
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+  // Inputs
+  for (const f of fields) {
+    const el = document.getElementById(f);
+    if (state.v[f] !== undefined) el.value = state.v[f];
+    el.addEventListener('input', render);
+  }
+
+  // Steps: checkboxes, table of contents, progress
+  const steps = [...document.querySelectorAll('section.step')];
+  const toc = document.getElementById('toc');
+  steps.forEach((s, i) => {
+    const a = document.createElement('a'); a.href = '#' + s.id;
+    a.innerHTML = `<span class="n">${i}</span><span>${s.dataset.title}</span>`; toc.append(a);
+    const cb = s.querySelector('.check input');
+    cb.checked = !!state.done[s.id];
+    cb.addEventListener('change', () => { state.done[s.id] = cb.checked; save(); paint(); });
+  });
+  function paint() {
+    let n = 0;
+    steps.forEach((s, i) => {
+      const d = !!state.done[s.id]; n += d;
+      s.classList.toggle('done', d); toc.children[i].classList.toggle('done', d);
+    });
+    document.getElementById('prog').style.width = (100 * n / steps.length) + '%';
+  }
+  document.getElementById('reset').addEventListener('click', () => {
+    if (!confirm('Clear all step checkmarks?')) return;
+    state.done = {}; steps.forEach(s => { s.querySelector('.check input').checked = false; }); save(); paint();
+  });
+
+  render(); paint();
+})();
+</script>
+</body>
+</html>

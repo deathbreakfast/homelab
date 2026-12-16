@@ -1,0 +1,85 @@
+---
+# What every swarm box needs (orchestrator included): volumes, bind mounts, the
+# orchestrator's key. The image and the box registration come from `tachyon box add`.
+- name: Swarm volumes
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - "{{ tachyon_srv_root }}/mirrors"
+    - "{{ tachyon_srv_root }}/cargo"
+    - "{{ tachyon_srv_root }}/targets"
+    - "{{ tachyon_srv_root }}/tokens"
+    - "{{ tachyon_srv_root }}/home-cache"
+    - "{{ tachyon_srv_root }}/worktrees"
+  tags: [swarm]
+
+- name: Is each bind target already mounted, or empty?
+  ansible.builtin.shell: |
+    if findmnt -rn --target "{{ item.dest }}" -o TARGET | grep -qx "{{ item.dest }}"; then echo mounted
+    elif [ ! -e "{{ item.dest }}" ] || [ -z "$(ls -A "{{ item.dest }}")" ]; then echo empty
+    else echo busy; fi
+  loop: "{{ tachyon_bind_dirs }}"
+  register: tachyon_bind_state
+  changed_when: false
+  tags: [swarm]
+
+- name: Bind-mount build dirs onto the data drive
+  ansible.posix.mount:
+    src: "{{ item.item.src }}"
+    path: "{{ item.item.dest }}"
+    fstype: none
+    opts: bind,nofail
+    state: mounted
+  loop: "{{ tachyon_bind_state.results }}"
+  loop_control:
+    label: "{{ item.item.dest }}"
+  when: item.stdout in ['mounted', 'empty'] and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [swarm]
+
+- name: Warn about dirs that already hold files (left alone)
+  ansible.builtin.debug:
+    msg: "{{ item.item.dest }} already has files, so it was not bind-mounted to {{ item.item.src }}. Move them there and rerun."
+  loop: "{{ tachyon_bind_state.results }}"
+  loop_control:
+    label: "{{ item.item.dest }}"
+  when: item.stdout == 'busy'
+  tags: [swarm]
+
+- name: Mount points owned by the admin user
+  ansible.builtin.file:
+    path: "{{ item.dest }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop: "{{ tachyon_bind_dirs }}"
+  tags: [swarm]
+
+- name: Orchestrator's ssh key (made on the orchestrator if missing)
+  ansible.builtin.command: ssh-keygen -t ed25519 -N "" -C "tachyon-swarm@{{ tachyon_orchestrator }}" -f /home/{{ admin_user }}/.ssh/id_ed25519
+  args:
+    creates: "/home/{{ admin_user }}/.ssh/id_ed25519"
+  delegate_to: "{{ tachyon_orchestrator }}"
+  become: true
+  become_user: "{{ admin_user }}"
+  when: tachyon_orchestrator != '' and inventory_hostname != tachyon_orchestrator
+  tags: [swarm]
+
+- name: Read it
+  ansible.builtin.slurp:
+    src: "/home/{{ admin_user }}/.ssh/id_ed25519.pub"
+  delegate_to: "{{ tachyon_orchestrator }}"
+  register: tachyon_orch_key
+  when: tachyon_orchestrator != '' and inventory_hostname != tachyon_orchestrator
+  tags: [swarm]
+
+- name: The orchestrator may ssh in (to run turns and jobs here)
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ tachyon_orch_key.content | b64decode }}"
+  when: tachyon_orchestrator != '' and inventory_hostname != tachyon_orchestrator
+  tags: [swarm]

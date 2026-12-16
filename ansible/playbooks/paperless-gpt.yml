@@ -1,6 +1,6 @@
 ---
 - name: Deploy Paperless-GPT alongside existing Paperless-ngx
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     # Paperless-GPT configuration

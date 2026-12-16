@@ -1,6 +1,6 @@
 ---
 - name: Deploy comprehensive monitoring stack
-  hosts: rpi4b-01,desktops,servers
+  hosts: monitoring_hub
   become: true
   roles:
     - prometheus_monitoring

@@ -1,0 +1,16 @@
+---
+# make test: apply the base, users and devtools (apt) roles to fresh Ubuntu 26.04 and 24.04
+# containers, then a second time; the second pass must change nothing.
+- name: Container test
+  hosts: ct-2604,ct-2404
+  gather_facts: true
+  become: false
+  vars:
+    base_swapfile_gb: 0
+  roles:
+    - base
+    - users
+    - role: devtools
+      vars:
+        devtools_rust: false
+        devtools_node: false

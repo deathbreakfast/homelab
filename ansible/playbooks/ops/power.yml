@@ -1,0 +1,10 @@
+---
+# make power HOST=forge-01 ACTION=status|on|off|soft|wake  (IPMI or Wake-on-LAN, from host_vars)
+- name: Power
+  hosts: "{{ target | default('none') }}"
+  gather_facts: false
+  become: false
+  vars:
+    power_action: "{{ action | default('status') }}"
+  roles:
+    - power_mgmt

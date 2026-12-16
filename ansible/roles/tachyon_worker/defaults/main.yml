@@ -1,0 +1,8 @@
+---
+tachyon_srv_root: /srv/tachyon
+# Keep build output off the boot SSD: bind-mount these home dirs onto the data drives.
+# (Swarm 0.2 puts targets in ~/.cache/uf-target and worktrees in ~/unified-field/_wt-tachyon.)
+tachyon_bind_dirs:
+  - {src: "{{ tachyon_srv_root }}/home-cache", dest: "/home/{{ admin_user }}/.cache"}
+  - {src: "{{ tachyon_srv_root }}/worktrees", dest: "/home/{{ admin_user }}/unified-field/_wt-tachyon"}
+tachyon_orchestrator: "{{ (groups['swarm_orchestrator'] | default([]) | first) | default('') }}"
