@@ -72,7 +72,7 @@
 <header>
   <div class="bar">
     <h1>Build server setup: <span data-v="host">forge-01</span></h1>
-    <div class="sub">From bare metal to a managed swarm host with 4 build slots. Fill in the fields once; every command below updates. Progress is saved in this browser.</div>
+    <div class="sub">From bare metal to a managed swarm host with 4 build slots. Two stages: everything except storage now, the data drives once their brackets arrive. Fill in the fields once; every command below updates. Progress is saved in this browser.</div>
     <div class="progress"><div id="prog"></div></div>
   </div>
 </header>
@@ -87,14 +87,23 @@
     <div><label for="host">Server name in the inventory</label><input id="host" value="forge-01"></div>
     <div><label for="user">Admin user (made in the installer)</label><input id="user" value="seanorourke"></div>
     <div><label for="ipmi">BMC / IPMI IP (optional)</label><input id="ipmi" value=""></div>
-    <div><label for="disks">Data NVMe drives (step 6)</label><input id="disks" value="/dev/nvme1n1, /dev/nvme2n1"></div>
+    <div><label for="disks">Data NVMe drives (stage 2, step 6)</label><input id="disks" value="/dev/nvme0n1, /dev/nvme1n1"></div>
     <div><label for="client">Your laptop/desktop IP</label><input id="client" value="192.168.1.41"></div>
     <div><label for="gh">GitHub user</label><input id="gh" value="deathbreakfast"></div>
-    <div><label for="winuser">Windows user (for WSL backups)</label><input id="winuser" value="sean"></div>
+    <div><label for="winuser">Windows user (for WSL backups)</label><input id="winuser" value="death"></div>
     <div><label for="specs">Hardware notes</label><input id="specs" value="EPYC build server"></div>
   </div>
   <div class="hint">Commands run on the <b>control node</b> (this laptop now, the Linux desktop later) unless the label says otherwise. The repo is <code>~/homelab</code> (github.com/deathbreakfast/homelab, branch <code>build-server</code> until it is merged).</div>
   <div class="toolbar"><button id="reset">Reset progress</button></div>
+</div>
+
+<div class="card" id="stages">
+  <h2>Two stages</h2>
+  <div class="body">
+    <p><b>Stage 1, now:</b> steps 0–5, then <b>5b</b> (everything that doesn't need the data drives), then step 8. Leave the P3700s out of the case until their brackets arrive: a PCIe card held only by the slot can work loose or short.</p>
+    <p><b>Stage 2, when the brackets arrive:</b> step 6 (install and format the drives), step 7 (the full run: Docker, build cache, swarm), then 8–11 as written. Nothing is reinstalled.</p>
+    <div class="note">Don't run <code>make build-servers</code> before the drives are in. Without them, Docker's data and the ~10 GB worker image land in <code>/srv/tachyon</code> on the SATA SSD and vanish under the NVMe mount later. Step 5b's <code>make build-servers-early</code> skips everything that writes to <code>/srv</code>.</div>
+  </div>
 </div>
 
 <!-- 0 -->
@@ -122,8 +131,11 @@ mkdir -p /mnt/c/Users/{{winuser}}/wsl-backup && cp ~/homelab-secrets-*.tgz ~/swa
   <div class="when">At the server, with a monitor, before installing anything.</div>
   <div class="body">
     <ol>
-      <li><b>TPM on</b>: AMD fTPM (or the board's TPM module). The swarm's credential daemon seals its secrets to it, so nothing is typed after a reboot.</li>
-      <li><b>SVM (AMD-V) on</b>, and IOMMU on.</li>
+      <li><b>P3700s stay out</b> until their brackets arrive (stage 2). Everything else gets assembled now.</li>
+      <li><b>Update the BIOS and the BMC firmware</b> first, from the board vendor's download page, before changing settings (an update can reset them).</li>
+      <li><b>All the RAM shows up</b>: the BIOS summary should list every DIMM and the full total. A missing DIMM is usually a seating problem; reseat it now.</li>
+      <li><b>TPM on</b>: look for AMD fTPM / firmware TPM in the security or AMD CBS menus. If the board has no fTPM option it needs a plug-in TPM module on its header. The swarm's credential daemon seals its secrets to the TPM; without one they're protected by the host key alone (still works, weaker).</li>
+      <li><b>SVM and IOMMU</b>: only matter for VMs. This server runs Ubuntu directly with the swarm in Docker containers, so no Proxmox and no VM templates. Leaving them on does no harm.</li>
       <li><b>Restore on AC power loss: Power On</b>, so it comes back after an outage.</li>
       <li><b>BMC / IPMI</b>: give it a fixed address (step 2), change the default password, note the MAC. Put the IP in the field above if you want <code>make power</code>.</li>
       <li>Boot order: USB first for the install, then the boot SSD.</li>
@@ -157,7 +169,7 @@ mkdir -p /mnt/c/Users/{{winuser}}/wsl-backup && cp ~/homelab-secrets-*.tgz ~/swa
         <ul>
           <li>Type: <b>Ubuntu Server</b> (not minimized).</li>
           <li>Network: DHCP; it picks up the reservation from step 2.</li>
-          <li>Storage: <b>Custom layout</b>. Install on the <b>boot SSD only</b>, LVM is fine. <b>Leave the data NVMe drives untouched</b>: no partitions. Ansible formats them in step 6 and refuses any drive that has something on it.</li>
+          <li>Storage: install on the <b>PNY SATA SSD</b>, LVM is fine. With the P3700s still out it's the only drive the installer sees, so the default "use entire disk" is safe. (If you ever reinstall with the NVMe drives in: <b>Custom layout</b>, SATA SSD only, leave the NVMe drives untouched. Ansible formats them in step 6 and refuses any drive that has something on it.)</li>
           <li>Profile: server name <code data-v="host">forge-01</code>, username <code data-v="user">seanorourke</code>. Keep that username: the swarm's paths are <code>/home/&lt;user&gt;/unified-field/…</code>.</li>
           <li>SSH: <b>Install OpenSSH server</b>. Optionally import keys from GitHub (<code data-v="gh">deathbreakfast</code>).</li>
           <li>Featured snaps: none.</li>
@@ -213,34 +225,56 @@ EOF</pre></div>
   </div>
 </section>
 
-<!-- 6 -->
-<section class="step card" id="s6" data-title="Data drives">
-  <h2><span class="num">6</span>Data drives<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">Before the first full run, so builds, Docker and the cache land on NVMe and not the boot SSD.</div>
+<!-- 5b -->
+<section class="step card" id="s5b" data-title="Stage 1: everything but storage">
+  <h2><span class="num">5b</span>Stage 1: everything but storage<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Now, with no data drives. 30–60 min (Rust toolchains and cargo tools).</div>
   <div class="body">
-    <p>Find the data drives (the ones with no mount points):</p>
+    <div class="cmd" data-where="control node"><pre>cd ~/homelab && make build-servers-early LIMIT={{host}},monitoring_hub</pre></div>
+    <p>That runs the base setup and security auto-updates, SSH hardening and fail2ban, the user, the full toolchain (Rust 1.100.1 plus the pinned nightlies, cargo-leptos, sccache, cargo-deny, dylint, Node 20/22/24, claude), the firewall, and node_exporter with journal shipping to the Pi. <code>monitoring_hub</code> in the limit adds the server to Prometheus on rpi4b-01. It skips storage, Docker, the build cache, the swarm and bench; those wait for stage 2.</p>
+    <p>Log the server into GitHub now (stage 2 clones private repos with it):</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} 'gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git'</pre></div>
+    <p>Check the RAM and the CPU under load. Memory first (should list every DIMM and the full total):</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'free -g; sudo dmidecode -t memory | grep -E "^\s+Size: [0-9]" | sort | uniq -c; nproc; lscpu | grep "Model name"'</pre></div>
+    <p>Then a 30-minute stress run over every core and most of the memory, with temperatures in a second terminal. It should finish with no errors, and the CPU (<code>k10temp Tctl</code>) should level off below about 90 °C:</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} 'sudo apt-get install -y stress-ng && stress-ng --cpu 0 --vm 8 --vm-bytes 80% --verify --timeout 30m --metrics-brief'</pre></div>
+    <div class="cmd" data-where="control node (second terminal)"><pre>ssh -t {{host}} 'watch -n 5 sensors'</pre></div>
+    <p>Then step 8. At this stage <code>make health</code> reports <code>docker FAIL</code> and no <code>/srv/tachyon</code>; that's expected until stage 2. <code>make facts</code> records the CPU and DIMMs.</p>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="step card" id="s6" data-title="Stage 2: data drives">
+  <h2><span class="num">6</span>Stage 2: data drives<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">When the brackets arrive. Before the full run, so builds, Docker and the cache land on NVMe and not the boot SSD.</div>
+  <div class="body">
+    <p>Shut the server down, fit the brackets, seat the P3700s, screw them in, and boot. Nothing is reinstalled.</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} sudo poweroff</pre></div>
+    <p>After it's back up, find the data drives (the ones with no mount points). With the OS on SATA they're most likely <code>/dev/nvme0n1</code> and <code>/dev/nvme1n1</code>, but check:</p>
     <div class="cmd" data-where="control node"><pre>ssh {{host}} lsblk -o NAME,MODEL,SIZE,SERIAL,MOUNTPOINTS</pre></div>
     <p>Put their names in the "Data NVMe drives" field above, then:</p>
     <div class="cmd" data-where="control node"><pre>cd ~/homelab && sed -i 's|^storage_data_disks: .*|storage_data_disks: [{{disklist}}]|' ansible/inventory/host_vars/{{host}}.yml
 make storage HOST={{host}} FORMAT=1</pre></div>
-    <p>One LVM volume group across the drives: 80% for <code>/srv/tachyon</code> (worktrees, targets, Docker, mirrors), the rest for <code>/srv/cache</code> (the build cache). <code>~/.cache</code> and <code>~/unified-field/_wt-tachyon</code> are bind-mounted onto <code>/srv/tachyon</code>, so the swarm's targets never fill the boot SSD.</p>
+    <p>One LVM volume group across the drives: 80% for <code>/srv/tachyon</code> (worktrees, targets, Docker, mirrors), the rest for <code>/srv/cache</code> (the build cache). In step 7, <code>~/.cache</code> and <code>~/unified-field/_wt-tachyon</code> get bind-mounted onto <code>/srv/tachyon</code>, so the swarm's targets never fill the boot SSD.</p>
     <div class="note">Safe by design: it formats only drives with no partition table and no filesystem signature. A drive with anything on it stops the run with a message, and nothing is touched.</div>
-    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'df -h /srv/tachyon /srv/cache; findmnt ~/.cache'</pre></div>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'df -h /srv/tachyon /srv/cache'</pre></div>
   </div>
 </section>
 
 <!-- 7 -->
-<section class="step card" id="s7" data-title="First full run">
-  <h2><span class="num">7</span>First full run<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">30–60 min the first time (Rust toolchains and cargo tools). Then a GitHub login and a second run.</div>
+<section class="step card" id="s7" data-title="Stage 2: full run">
+  <h2><span class="num">7</span>Stage 2: full run<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Right after step 6. The toolchain is already in from step 5b, so this is mostly Docker, the cache and the swarm.</div>
   <div class="body">
     <div class="cmd" data-where="control node"><pre>cd ~/homelab && make build-servers LIMIT={{host}},monitoring_hub</pre></div>
     <p>(<code>monitoring_hub</code> in the limit lets the same run add the server to Prometheus on rpi4b-01. Later, before changing a working machine, <code>make check LIMIT={{host}}</code> shows what a run would change; on a blank machine it can't, because each step depends on the one before.)</p>
     <p>This sets up: upgrades and security auto-updates, SSH hardening and fail2ban, the firewall (LAN only), rootless Docker, the full toolchain (Rust 1.100.1 plus the nightlies the repos pin, cargo-leptos, sccache, cargo-deny, dylint, Node 20/22/24, claude), the LAN build cache, node_exporter and journal shipping to the Pi, and the swarm volumes and units (left off until step 11).</p>
-    <p>The tachyon checkout and the benchmark repos are private, so the server needs a GitHub login. Do it once, then run again:</p>
-    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} 'gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git'</pre></div>
-    <div class="cmd" data-where="control node"><pre>make build-servers LIMIT={{host}},monitoring_hub</pre></div>
-    <p>The second run clones tachyon (<code>feat/swarm-0.2</code>), clones the benchmark repos, and starts building the <code>tachyon-worker</code> image in the background (~10 GB, 20–40 min). Follow it:</p>
+    <p><code>~/.cache</code> already has files from stage 1; the run copies them onto the NVMe volume before bind-mounting it, so afterwards this should show <code>/dev/mapper/data-…</code> for both:</p>
+    <div class="cmd" data-where="control node"><pre>ssh {{host}} 'findmnt ~/.cache; findmnt ~/unified-field/_wt-tachyon'</pre></div>
+    <p>If you skipped the GitHub login in step 5b, do it now and run again:</p>
+    <div class="cmd" data-where="control node"><pre>ssh -t {{host}} 'gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git'
+make build-servers LIMIT={{host}},monitoring_hub</pre></div>
+    <p>The run clones tachyon (<code>feat/swarm-0.2</code>), clones the benchmark repos, and starts building the <code>tachyon-worker</code> image in the background (~10 GB, 20–40 min). Follow it:</p>
     <div class="cmd" data-where="control node"><pre>ssh -t {{host}} journalctl --user -u tachyon-worker-firstbuild -f</pre></div>
   </div>
 </section>
@@ -449,7 +483,7 @@ cd ~/homelab && make bootstrap HOST=forge-02 && make storage HOST=forge-02 FORMA
   const toc = document.getElementById('toc');
   steps.forEach((s, i) => {
     const a = document.createElement('a'); a.href = '#' + s.id;
-    a.innerHTML = `<span class="n">${i}</span><span>${s.dataset.title}</span>`; toc.append(a);
+    a.innerHTML = `<span class="n">${s.querySelector(".num").textContent}</span><span>${s.dataset.title}</span>`; toc.append(a);
     const cb = s.querySelector('.check input');
     cb.checked = !!state.done[s.id];
     cb.addEventListener('change', () => { state.done[s.id] = cb.checked; save(); paint(); });

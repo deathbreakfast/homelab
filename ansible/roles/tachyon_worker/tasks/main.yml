@@ -27,6 +27,23 @@
   changed_when: false
   tags: [swarm]
 
+# A host set up before its data drives arrived already has files in ~/.cache.
+# Copy them onto the drive first (only into an empty target), then mount over.
+- name: Copy existing files onto the data drive before mounting over them
+  ansible.builtin.shell: |
+    if [ -z "$(ls -A "{{ item.item.src }}")" ]; then
+      cp -a "{{ item.item.dest }}/." "{{ item.item.src }}/" && echo copied
+    fi
+  loop: "{{ tachyon_bind_state.results }}"
+  loop_control:
+    label: "{{ item.item.dest }}"
+  register: tachyon_bind_copy
+  changed_when: "'copied' in tachyon_bind_copy.stdout | default('')"
+  become: true
+  become_user: "{{ admin_user }}"
+  when: item.stdout == 'busy' and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [swarm]
+
 - name: Bind-mount build dirs onto the data drive
   ansible.posix.mount:
     src: "{{ item.item.src }}"
@@ -37,12 +54,12 @@
   loop: "{{ tachyon_bind_state.results }}"
   loop_control:
     label: "{{ item.item.dest }}"
-  when: item.stdout in ['mounted', 'empty'] and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
   tags: [swarm]
 
-- name: Warn about dirs that already hold files (left alone)
+- name: Note the copies left underneath
   ansible.builtin.debug:
-    msg: "{{ item.item.dest }} already has files, so it was not bind-mounted to {{ item.item.src }}. Move them there and rerun."
+    msg: "{{ item.item.dest }} had files; they were copied to {{ item.item.src }} and the originals now sit hidden under the mount on the boot drive."
   loop: "{{ tachyon_bind_state.results }}"
   loop_control:
     label: "{{ item.item.dest }}"

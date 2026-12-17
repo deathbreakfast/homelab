@@ -6,6 +6,7 @@
 #   make check LIMIT=forge-01          dry run with diffs, changes nothing
 #   make site [LIMIT=forge-01]         apply everything (Pis, build servers, workstations)
 #   make build-servers / workstations / pis
+#   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
 #   make health [LIMIT=...]            doctor table per machine
 #   make facts  [LIMIT=...]            hardware report + supported build slots -> docs/hosts/
@@ -31,7 +32,7 @@ PB := cd ansible && $(VENV)/ansible-playbook
 lim = $(if $(LIMIT),--limit $(LIMIT),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
-.PHONY: setup bootstrap check site build-servers workstations pis storage health facts update reboot \
+.PHONY: setup bootstrap check site build-servers build-servers-early workstations pis storage health facts update reboot \
         cleanup repo-sync toolchain swarm cache postgres backup-swarm power bench lint graph
 
 setup:
@@ -50,6 +51,11 @@ site:
 build-servers:
 	$(PB) playbooks/build-servers.yml $(lim)
 
+# For a server whose data drives aren't in yet: skips storage, Docker, the
+# build cache, the swarm and bench, which all write to /srv on those drives.
+build-servers-early:
+	$(PB) playbooks/build-servers.yml $(lim) --tags base,ssh,users,devtools,firewall,monitoring,hub
+
 workstations:
 	$(PB) playbooks/workstations.yml $(lim)
 
@@ -58,7 +64,7 @@ pis:
 
 storage:
 	$(need_host)
-	$(PB) playbooks/build-servers.yml --limit $(HOST) --tags storage,swarm $(if $(FORMAT),-e storage_allow_format=true,)
+	$(PB) playbooks/build-servers.yml --limit $(HOST) --tags storage $(if $(FORMAT),-e storage_allow_format=true,)
 
 health:
 	$(PB) playbooks/ops/health.yml $(lim)
