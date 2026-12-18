@@ -1,0 +1,5 @@
+---
+# The setup guide (docs/setup) served from an always-on Pi, with its progress (fields and
+# checkmarks) kept on the Pi so every device sees the same state. LAN only, no login.
+setup_guide_port: 8095
+setup_guide_dir: /opt/setup-guide

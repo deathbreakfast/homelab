@@ -199,7 +199,7 @@ The comment block at the top of the `Makefile` lists every target. Most take `LI
 
 ## Build servers
 
-Setting up the laptop, the dual-boot desktop and the build server is a step-by-step page with a tab per machine and copy buttons:
+Setting up the laptop, the dual-boot desktop and the build server is a step-by-step page with a tab per machine and copy buttons. It's served with shared progress (fields and checkmarks the same on every device) at http://192.168.1.51:8095/ on rpi4b-01; after editing it, `make setup-guide` publishes the new version. Opened from disk it keeps progress in the browser:
 open [`docs/setup/index.html`](docs/setup/index.html) in a browser and type the server's IP at
 the top. Every command on the page fills itself in.
 

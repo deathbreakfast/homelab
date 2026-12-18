@@ -8,6 +8,7 @@
 #   make control-nodes / build-servers / workstations / pis
 #   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
+#   make setup-guide                   publish docs/setup to rpi4b-01 (http://192.168.1.51:8095/)
 #   make health [LIMIT=...]            doctor table per machine
 #   make facts  [LIMIT=...]            hardware report + supported build slots -> docs/hosts/
 #   make update [LIMIT=...] [NOREBOOT=1]   apt upgrades, drain + reboot when needed
@@ -32,7 +33,7 @@ PB := cd ansible && $(VENV)/ansible-playbook
 lim = $(if $(LIMIT),--limit $(LIMIT),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
-.PHONY: setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
+.PHONY: setup-guide setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
         cleanup repo-sync toolchain swarm cache postgres backup-swarm power bench lint graph
 
 setup:
@@ -47,6 +48,9 @@ check:
 
 site:
 	$(PB) playbooks/site.yml $(lim)
+
+setup-guide:
+	$(PB) playbooks/pis.yml --tags setup_guide
 
 control-nodes:
 	$(PB) playbooks/control-nodes.yml $(lim)

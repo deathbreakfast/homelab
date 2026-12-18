@@ -29,3 +29,9 @@
   become: true
   roles:
     - nginx_reverse_proxy
+
+- name: Setup guide with shared progress (make setup-guide)
+  hosts: monitoring_hub
+  become: true
+  roles:
+    - {role: setup_guide, tags: [setup_guide]}

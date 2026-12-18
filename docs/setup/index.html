@@ -26,6 +26,9 @@
   main { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 210px 1fr; gap: 28px; }
   main > div { min-width: 0; }
   nav { position: sticky; top: 150px; align-self: start; font-size: 13px; }
+  .card a { color: var(--accent); text-underline-offset: 2px; }
+  .card a:visited { color: var(--accent); }
+  .card a:hover { color: var(--ink); }
   nav a { display: flex; gap: 8px; align-items: baseline; color: var(--muted); text-decoration: none; padding: 4px 0; }
   nav a:hover { color: var(--ink); }
   nav a.done { color: var(--done); }
@@ -57,6 +60,7 @@
   .cmd pre .v { color: #9fd3ff; }
   .cmd button { position: absolute; right: 0; top: -4px; border: 0; border-radius: 6px; padding: 3px 10px; font: 12px system-ui; cursor: pointer; background: #3a3f45; color: #fff; }
   .cmd button.ok { background: var(--done); }
+  .sync { font-size: 12.5px; color: var(--muted, #6b6b6b); margin-left: 8px; }
   .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 14px; }
   .ok-note { border-left: 3px solid var(--done); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 14px; }
   table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 8px 0; }
@@ -112,7 +116,7 @@
     <div data-tabs="server"><label for="gh">GitHub user</label><input id="gh" value="deathbreakfast"></div>
   </div>
   <div class="hint">The repo is <code>~/homelab</code> (github.com/deathbreakfast/homelab, branch <code>build-server</code> until it is merged). Each command block says where to run it.</div>
-  <div class="toolbar"><button id="reset">Reset this tab's progress</button></div>
+  <div class="toolbar"><button id="reset">Reset this tab's progress</button> <span id="sync" class="sync"></span></div>
 </div>
 
 <div class="tab" data-tab="laptop">
@@ -237,7 +241,7 @@ ssh {{laptophost}} mkdir -p wsl-backup && scp ~/swarm-final.db ~/swarm-final.tom
   --exclude=node_modules --exclude=target --exclude='target-*' --exclude='target_*' .
 tar --zstd -tf /mnt/k/wsl-backup/home.tar.zst | grep -c . && ls -lh /mnt/k/wsl-backup/</pre></div>
     <p>The second line reads the archive back to the end. A file count and no error means it's whole.</p>
-    <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6.</div>
+    <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6. <b>Before the wipe, make sure you have the seven values step 6 asks for</b> (in your password manager), or know where to reissue each: <code>claude setup-token</code>, new GitHub tokens for <code>fork-pat</code>, <code>upstream-gh-token</code> and <code>git-read-pat</code>, a new private key and the app id from the GitHub App's settings, a new Magnon token.</div>
   </div>
 </section>
 
@@ -781,7 +785,7 @@ cd ~/homelab && make bootstrap HOST=forge-02 && make storage HOST=forge-02 FORMA
     document.querySelectorAll('.if-renamed').forEach(el => el.classList.toggle('hidden', v.host === 'forge-01'));
     state.v = v; save();
   }
-  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); push(); }
 
   for (const f of fields) {
     const el = document.getElementById(f);
@@ -837,7 +841,46 @@ cd ~/homelab && make bootstrap HOST=forge-02 && make storage HOST=forge-02 FORMA
     save(); paint();
   });
 
-  render(); show(current);
+  // Shared progress: served from rpi4b-01 (make setup-guide), the page keeps fields and
+  // checkmarks in /api/state so every device sees the same. Opened from disk, or from a
+  // server without that API, it keeps them in this browser only.
+  const API = /^https?:$/.test(location.protocol) ? new URL('api/state', location.href).href : null;
+  const syncEl = document.getElementById('sync');
+  let shared = false, timer = null;
+  function setSync(ok) {
+    shared = ok;
+    syncEl.textContent = ok ? 'Progress is shared with your other devices.' : 'Progress is saved in this browser only.';
+  }
+  function push() {
+    if (!shared) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      fetch(API, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({v: state.v, done: state.done})})
+        .then(r => setSync(r.ok)).catch(() => setSync(false));
+    }, 300);
+  }
+  function apply(remote) {
+    state.v = Object.assign(state.v, remote.v || {});
+    state.done = remote.done || {};
+    for (const f of fields) if (state.v[f]) document.getElementById(f).value = state.v[f];
+    document.querySelectorAll('section.step').forEach(s => { s.querySelector('.check input').checked = !!state.done[s.id]; });
+    localStorage.setItem(KEY, JSON.stringify(state));
+    render(); paint();
+  }
+  async function pull(first) {
+    if (!API) return setSync(false);
+    try {
+      const r = await fetch(API, {cache: 'no-store'});
+      if (!r.ok) throw new Error(r.status);
+      const remote = await r.json();
+      const seeded = remote.v || remote.done;
+      setSync(true);
+      if (seeded) apply(remote); else if (first) push();
+    } catch { setSync(false); }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(false); });
+
+  render(); show(current); pull(true);
 })();
 </script>
 </body>
