@@ -245,7 +245,11 @@ ssh {{laptophost}} mkdir -p wsl-backup && scp ~/swarm-final.db ~/swarm-final.tom
 tar --zstd -tf ~/home.tar.zst | grep -c .
 (cd /mnt/c && robocopy.exe '\\wsl.localhost\Ubuntu\home\{{user}}' 'K:\wsl-backup' home.tar.zst /J /NP); [ $? -le 1 ] && rm ~/home.tar.zst && ls -lh /mnt/k/wsl-backup/</pre></div>
     <p>tar may end with "file changed as we read it" while the swarm is running. That's harmless. The second line reads the archive to the end: a file count and no error means it's whole. Robocopy's exit code 1 means it copied the file, and only then is the WSL copy deleted.</p>
-    <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6. <b>Before the wipe, make sure you have the seven values step 6 asks for</b> (in your password manager), or know where to reissue each: <code>claude setup-token</code>, new GitHub tokens for <code>fork-pat</code>, <code>upstream-gh-token</code> and <code>git-read-pat</code>, a new private key and the app id from the GitHub App's settings, a new Magnon token.</div>
+    <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6.</div>
+    <p><b>The swarm's secrets.</b> WSL has two of the seven sealed: <code>claude-token</code> and <code>git-read-pat</code>. The other five were never set up on WSL, so step 6 makes new ones. Unseal the two into one passphrase-encrypted file on K:. It asks for a new passphrase twice; keep it in your password manager:</p>
+    <div class="cmd" data-where="this PC (WSL)"><pre>cd ~ && umask 077 && d=$(mktemp -d) && for n in claude-token git-read-pat; do systemd-creds decrypt --user --name=$n ~/.config/tachyon/credd/$n.cred $d/$n || echo "FAILED: $n"; done && tar -C $d -cf - . | age -p -o /mnt/k/wsl-backup/swarm-secrets.tar.age; rm -rf $d; ls -l /mnt/k/wsl-backup/swarm-secrets.tar.age
+age -d /mnt/k/wsl-backup/swarm-secrets.tar.age | tar -t</pre></div>
+    <p>The second line asks for the passphrase and lists <code>./claude-token</code> and <code>./git-read-pat</code> without showing their values.</p>
   </div>
 </section>
 
@@ -362,17 +366,21 @@ ls -A ~/wsl-home</pre></div>
 
 <section class="step card" id="d5" data-title="Seal the swarm's secrets">
   <h2><span class="num">6</span>Seal the swarm's secrets<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">On this PC, as yourself (not sudo). Each command reads one value: paste it, press Enter, then Ctrl-D.</div>
+  <div class="when">On this PC, as yourself (not sudo).</div>
   <div class="body">
+    <p>The two WSL had come from the encrypted backup on K: (step 1). Each line asks for its passphrase:</p>
     <div class="cmd" data-where="on this PC (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon
-host/credd/seal-secret claude-token          # output of: claude setup-token
-host/credd/seal-secret github-app-pem &lt; ~/app.pem   # the swarm's GitHub App key (copy it over, then delete it)
+age -d /mnt/k/wsl-backup/swarm-secrets.tar.age | tar -xO ./claude-token | host/credd/seal-secret claude-token
+age -d /mnt/k/wsl-backup/swarm-secrets.tar.age | tar -xO ./git-read-pat | host/credd/seal-secret git-read-pat</pre></div>
+    <p>If <code>claude-token</code> has expired (it lasts a year), make a new one with <code>claude setup-token</code> and seal that instead. The other five are new. Each command reads one value: paste it, press Enter, then Ctrl-D:</p>
+    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon
+host/credd/seal-secret github-app-pem &lt; ~/app.pem   # the swarm's GitHub App key (download one from the App's settings, then delete the file)
 host/credd/seal-secret github-app-id         # the App's numeric id
-host/credd/seal-secret fork-pat              # same PAT WSL's swarm used
+host/credd/seal-secret fork-pat              # a PAT that can push to your forks
 host/credd/seal-secret magnon-token          # Magnon agent profile token
 host/credd/seal-secret upstream-gh-token     # your own gh token: gh auth token
-host/credd/seal-secret git-read-pat          # fine-grained PAT: Contents read + Metadata read
 ls ~/.config/tachyon/credd/                  # 7 .cred files</pre></div>
+    <p>Then delete the backup file: <code>rm /mnt/k/wsl-backup/swarm-secrets.tar.age</code>.</p>
   </div>
 </section>
 
