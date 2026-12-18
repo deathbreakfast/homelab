@@ -3,4 +3,4 @@
 # hosts.yml) to the laptop's real hostname, or base will rename the laptop to "laptop".
 ansible_host: 192.168.1.210
 hardware_notes: "Ubuntu laptop, control node"
-admin_user: seanorourke
+admin_user: sean-o-rourke
