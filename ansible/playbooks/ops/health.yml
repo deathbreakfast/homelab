@@ -6,7 +6,7 @@
   gather_facts: false
   tasks:
     - name: Doctor
-      ansible.builtin.script: files/doctor.sh
+      ansible.builtin.script: "files/doctor.sh {{ 'control' if 'control_nodes' in group_names else 'build' }}"
       register: doctor
       changed_when: false
     - name: Report

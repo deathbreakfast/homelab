@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# doctor.sh: one line per check, "ok|warn|FAIL  check  detail". Run by ops/health.yml as the admin user.
+# doctor.sh [control|build]: one line per check, "ok|warn|FAIL  check  detail". Run by ops/health.yml as the
+# admin user. "control" (the laptop) skips the swarm, Docker and toolchain checks: it only runs Ansible.
+kind=${1:-build}
 uid=$(id -u); export XDG_RUNTIME_DIR=/run/user/$uid DOCKER_HOST=unix:///run/user/$uid/docker.sock
 row() { printf '%-5s %-22s %s\n' "$1" "$2" "$3"; }
 chk() { if eval "$2" >/dev/null 2>&1; then row ok "$1" "$3"; else row "${4:-FAIL}" "$1" "${5:-$3}"; fi; }
@@ -21,6 +23,12 @@ for d in /dev/nvme[0-9]; do
   t=ok; [[ $u =~ ^[0-9]+$ ]] && (( u > 80 )) && t=warn
   row $t "nvme $(basename $d)" "${u}% endurance used"
 done
+if [ "$kind" = control ]; then
+  chk "homelab checkout" "[ -x ~/homelab/.venv/bin/ansible-playbook ]" "~/homelab with its venv" FAIL "missing: make control-nodes"
+  chk "ansible secrets" "[ -s ~/.vault_password.txt ] && [ -s ~/.ssh/homelab_key ]" "vault password and homelab_key" warn "missing: move the secrets over (Laptop tab, step 4)"
+  [ -f /var/run/reboot-required ] && row warn reboot "required: make reboot HOST=$(hostname)"
+  exit 0
+fi
 chk linger "[ -e /var/lib/systemd/linger/$(id -un) ]" "on" FAIL "off: sudo loginctl enable-linger $(id -un)"
 chk docker "docker info" "$(docker info -f '{{.ServerVersion}} {{range .SecurityOptions}}{{.}} {{end}}' 2>/dev/null | grep -o '^[^ ]* \|rootless' | tr -d '\n')" FAIL "not answering on $DOCKER_HOST"
 if docker inspect -f '{{json .NetworkSettings.Networks}}' uf-ci-postgres 2>/dev/null | grep -qx '{}'; then
