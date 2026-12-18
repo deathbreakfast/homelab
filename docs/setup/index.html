@@ -148,7 +148,7 @@ lsb_release -d; hostname; whoami; ip -4 -br addr show scope global</pre></div>
 cd ansible/inventory
 [ "{{laptophost}}" = laptop ] || { git mv host_vars/laptop.yml host_vars/{{laptophost}}.yml && sed -i 's/^\(\s*\)laptop:/\1{{laptophost}}:/' hosts.yml; }
 sed -i 's/^ansible_host: .*/ansible_host: {{laptopip}}/' host_vars/{{laptophost}}.yml
-grep -q '^admin_user:' host_vars/{{laptophost}}.yml || echo 'admin_user: {{laptopuser}}' >> host_vars/{{laptophost}}.yml
+sed -i '/^admin_user:/d' host_vars/{{laptophost}}.yml && echo 'admin_user: {{laptopuser}}' >> host_vars/{{laptophost}}.yml
 git add -A . && git commit -m "Add the laptop as a control node" && git push</pre></div>
     <p>A short ssh name, used by the next steps:</p>
     <div class="cmd" data-where="this PC (WSL)"><pre>cat >> ~/.ssh/config &lt;&lt;'EOF'
