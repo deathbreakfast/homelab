@@ -16,7 +16,7 @@ tmp=$(mktemp "$out.XXXX")
     echo "homelab_nvme_critical_warning{device=\"$n\"} $(jq -r '.critical_warning // 0 | if type=="object" then .value // 0 else . end' <<<"$j")"
     echo "homelab_nvme_temperature_celsius{device=\"$n\"} $(jq -r '((.temperature // 273) - 273)' <<<"$j")"
   done
-{% if inventory_hostname in groups['build_servers'] | default([]) or inventory_hostname in groups['swarm_workers'] | default([]) %}
+{% if inventory_hostname in (groups['build_servers'] | default([])) + (groups['swarm_workers'] | default([])) + (groups['swarm_orchestrator'] | default([])) %}
   uid=$(id -u {{ admin_user }})
   export DOCKER_HOST=unix:///run/user/$uid/docker.sock
   echo "homelab_swarm_containers $(docker ps -q --filter name=tachyon 2>/dev/null | wc -l)"

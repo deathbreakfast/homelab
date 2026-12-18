@@ -5,7 +5,7 @@
 #   make bootstrap HOST=forge-01       first contact with a fresh Ubuntu install (asks the password once)
 #   make check LIMIT=forge-01          dry run with diffs, changes nothing
 #   make site [LIMIT=forge-01]         apply everything (Pis, build servers, workstations)
-#   make build-servers / workstations / pis
+#   make control-nodes / build-servers / workstations / pis
 #   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
 #   make health [LIMIT=...]            doctor table per machine
@@ -32,7 +32,7 @@ PB := cd ansible && $(VENV)/ansible-playbook
 lim = $(if $(LIMIT),--limit $(LIMIT),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
-.PHONY: setup bootstrap check site build-servers build-servers-early workstations pis storage health facts update reboot \
+.PHONY: setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
         cleanup repo-sync toolchain swarm cache postgres backup-swarm power bench lint graph
 
 setup:
@@ -47,6 +47,9 @@ check:
 
 site:
 	$(PB) playbooks/site.yml $(lim)
+
+control-nodes:
+	$(PB) playbooks/control-nodes.yml $(lim)
 
 build-servers:
 	$(PB) playbooks/build-servers.yml $(lim)

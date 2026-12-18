@@ -41,7 +41,7 @@
   changed_when: "'copied' in tachyon_bind_copy.stdout | default('')"
   become: true
   become_user: "{{ admin_user }}"
-  when: item.stdout == 'busy' and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  when: tachyon_bind_mounts and item.stdout == 'busy' and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
   tags: [swarm]
 
 - name: Bind-mount build dirs onto the data drive
@@ -54,7 +54,7 @@
   loop: "{{ tachyon_bind_state.results }}"
   loop_control:
     label: "{{ item.item.dest }}"
-  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  when: tachyon_bind_mounts and ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
   tags: [swarm]
 
 - name: Note the copies left underneath
@@ -63,7 +63,7 @@
   loop: "{{ tachyon_bind_state.results }}"
   loop_control:
     label: "{{ item.item.dest }}"
-  when: item.stdout == 'busy'
+  when: tachyon_bind_mounts and item.stdout == 'busy'
   tags: [swarm]
 
 - name: Mount points owned by the admin user

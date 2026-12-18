@@ -2,7 +2,7 @@
 
 The question: how much swarm work does the EPYC server (forge-01) do with 4 build slots,
 cold and warm, compared with the AWS c7a boxes it replaces, the Zen 4/Zen 5 instances from
-the build-node study, and the laptop?
+the build-node study, and this PC (the i7-11700KF desktop)?
 
 The workload and commits are the ones the AWS build-node study used (uf-live-cloud-lab
 `workstation/reports/build-node-sim-20261202/` and `build-node-sim-2-20261203/`), so every
@@ -25,7 +25,7 @@ number here lines up with a row there. The harness is that study's scripts (`bns
 | H2 | Four workers at once (the 4-slot layout): Magnon, Polaron, Valence ×2, cold then warm, cores split evenly (max 8 each) | ~2 h | Block A/C 4-worker rounds; the 4-box AWS fleet (2.75 BE average load, 4 peak) |
 | H3 | LAN sccache: Polaron cold with an empty cache, then a fresh target with the warm cache; hit rate | ~1.5 h | AWS S3 sccache: site build 6.5 → 1.7 min, 1,409/1,409 hits |
 | H4 | The real swarm on 4 tokens for a week | 7 days | `swarm.db` `jobs`/`step_metrics` filtered `ci_scope='full'` by `hardware_id`; Health › "Test performance by box" |
-| L1 | This laptop, before WSL is wiped: Polaron + Valence cold + warm, `-j 4`, nothing else running | ~2 h | Gives "this machine" a controlled number (today only mixed swarm averages exist) |
+| L1 | This PC on its new Ubuntu, before the swarm starts there: Polaron + Valence cold + warm, `-j 4`, nothing else running | ~2 h | Gives "this machine" a controlled number (today only mixed swarm averages exist) |
 
 Run them:
 
@@ -34,7 +34,7 @@ make bench HOST=forge-01 BLOCK=H0      # then H1, H2, H3 (or BLOCK=all, ~7 h)
 make bench HOST=forge-01 BLOCK=fetch   # copies results to ./bench-results/forge-01/
 ```
 
-L1 on the laptop (WSL), from `~/unified-field`, once, with nothing else building:
+L1 on this PC (Ubuntu, after step 5 of the "This PC" tab), from `~/unified-field`, once, with nothing else building:
 
 ```bash
 S=~/unified-field/uf-live-cloud-lab/workstation/reports/build-node-sim-2-20261203/scripts
@@ -46,7 +46,7 @@ $S/bns-round.sh valence valence "valence 22af989 f4a9d34 2 --repo $HOME/unified-
 ## Comparison table (fill in from the runs)
 
 Minutes, `tachyon-ci --scope full`, one worker on 8 cores unless noted. AWS columns are copied
-from the build-node study; the laptop's current figure is the mixed swarm average.
+from the build-node study; this PC's current figure is the mixed swarm average.
 
 | Job | Cascade Lake 8c (m5d) | Zen 4 8c (c7a/r7a) | Zen 5 8c (m8a) | forge-01 8c | forge-01, 4 at once | Laptop (i7-11700KF, WSL) |
 |---|---|---|---|---|---|---|

@@ -23,13 +23,13 @@
     - {role: build_cache, tags: [cache]}
 
 - name: Build cache clients
-  hosts: linux_x86
+  hosts: build_servers
   become: true
   roles:
     - {role: sccache_client, tags: [cache]}
 
 - name: Swarm orchestrator
-  hosts: swarm_orchestrator
+  hosts: build_servers:&swarm_orchestrator
   become: true
   roles:
     - {role: tachyon_host, tags: [swarm]}

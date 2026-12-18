@@ -1,8 +1,0 @@
----
-# Copy to desktop.yml, set ansible_host, uncomment `desktop` under workstations in hosts.yml.
-# Running Ansible on the desktop itself? Set ansible_connection: local instead of an IP.
-ansible_host: 192.168.1.41
-# ansible_connection: local
-tachyon_build_slots: 1                  # only used if you also add it to swarm_workers
-wol_mac: ""
-hardware_notes: "dual-boot desktop (Ubuntu 26.04)"

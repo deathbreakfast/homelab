@@ -189,16 +189,17 @@ The comment block at the top of the `Makefile` lists every target. Most take `LI
 
 | Playbook | What it covers |
 |---|---|
-| `playbooks/site.yml` | Everything: imports `pis.yml`, `build-servers.yml`, `workstations.yml` |
+| `playbooks/site.yml` | Everything: imports `pis.yml`, `control-nodes.yml`, `build-servers.yml`, `workstations.yml` |
+| `playbooks/control-nodes.yml` | The Ubuntu laptop that runs Ansible: base setup, monitoring, the homelab checkout and its venv |
 | `playbooks/pis.yml` | The Raspberry Pis, each role sent only to its group (paperless only to `paperless_hosts`, the monitoring stack only to `monitoring_hub`) |
 | `playbooks/build-servers.yml` | Ubuntu 26.04 build servers: base, storage, rootless Docker, dev tools, build cache, Tachyon swarm host, monitoring, bench |
-| `playbooks/workstations.yml` | The Linux desktop: the same dev tools plus Playwright |
+| `playbooks/workstations.yml` | The dual-boot Linux desktop: the same dev tools plus Playwright; it runs the swarm until the build server does |
 | `playbooks/bootstrap.yml` | First contact with a freshly installed host (password login, run once) |
 | `playbooks/ops/*.yml` | Day-to-day jobs: health, update, reboot, disk-cleanup, repo-sync, toolchain, swarm, cache, postgres, backup-swarm, facts, power, bench |
 
 ## Build servers
 
-Setting up a new build server from bare metal is a step-by-step page with copy buttons:
+Setting up the laptop, the dual-boot desktop and the build server is a step-by-step page with a tab per machine and copy buttons:
 open [`docs/setup/index.html`](docs/setup/index.html) in a browser and type the server's IP at
 the top. Every command on the page fills itself in.
 

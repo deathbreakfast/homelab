@@ -165,5 +165,5 @@ scrape_configs:
       - targets: ['{{ hostvars[h].ansible_host }}:{{ node_exporter_port | default(9100) }}']
         labels:
           instance: '{{ h }}'
-          role: '{{ "build_server" if h in groups["build_servers"] | default([]) else "workstation" }}'
+          role: '{{ "build_server" if h in groups["build_servers"] | default([]) else ("laptop" if h in groups["control_nodes"] | default([]) else "workstation") }}'
 {% endfor %}

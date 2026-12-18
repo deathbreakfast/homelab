@@ -1,0 +1,12 @@
+---
+# This PC once it dual-boots Ubuntu 26.04 Desktop: a full dev machine, and the swarm's
+# orchestrator with one build slot until the build server is online.
+ansible_host: 192.168.1.41
+tachyon_build_slots: 1
+# Swarm units start only when this is true (desktop tab, step D6). Set it back to false
+# when the swarm moves to the build server.
+tachyon_swarm_enabled: false
+# No LAN cache server yet: sccache uses a local disk cache.
+sccache_mode: local
+wol_mac: ""
+hardware_notes: "dual-boot desktop (Ubuntu 26.04), i7-11700KF"

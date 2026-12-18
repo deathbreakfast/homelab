@@ -3,6 +3,8 @@
 #   make site LIMIT=forge-01
 - name: Raspberry Pis
   ansible.builtin.import_playbook: pis.yml
+- name: Control nodes
+  ansible.builtin.import_playbook: control-nodes.yml
 - name: Build servers
   ansible.builtin.import_playbook: build-servers.yml
 - name: Workstations

@@ -29,7 +29,7 @@ say "installing collections"
 say "checking local-only files (never committed)"
 ok=1
 [[ -f $HOME/.vault_password.txt ]] || { warn "missing ~/.vault_password.txt (restore it from your backup, or create one: see docs/setup/index.html step 4)"; ok=0; }
-for v in ansible/inventory/group_vars/all/vault.yml ansible/inventory/group_vars/pis/vault.yml; do
+for v in ansible/inventory/group_vars/all/vault.yml ansible/inventory/group_vars/raspberry_pis/vault.yml; do
   [[ -f $v ]] || { warn "missing $v (restore from backup, or: make vault-init)"; ok=0; }
 done
 [[ -f $HOME/.ssh/homelab_key ]] || { warn "missing ~/.ssh/homelab_key (restore it, or: ssh-keygen -t ed25519 -f ~/.ssh/homelab_key -C homelab)"; ok=0; }
