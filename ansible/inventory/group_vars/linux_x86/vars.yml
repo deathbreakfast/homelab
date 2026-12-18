@@ -2,6 +2,10 @@
 # Ubuntu 24.04 / 26.04 x86 machines (build servers and the desktop).
 ansible_user: "{{ admin_user }}"
 ansible_ssh_private_key_file: ~/.ssh/homelab_key
+# Ubuntu 26.04's sudo is sudo-rs, whose password prompt Ansible doesn't recognise
+# ("Timeout waiting for privilege escalation prompt"). The classic sudo ships beside
+# it as sudo.ws. A 24.04 machine has no sudo.ws: set ansible_become_exe: sudo in its host_vars.
+ansible_become_exe: sudo.ws
 
 # base
 base_swapfile_gb: 16                  # a safety net; builds should never live in swap
