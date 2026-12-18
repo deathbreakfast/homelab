@@ -235,12 +235,16 @@ cp ~/unified-field/_wt-laptop/tachyon-live-0-2/poc-py/swarm.toml ~/swarm-final.t
 mkdir -p /mnt/k/wsl-backup && cp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz ~/homelab-secrets-*.tgz /mnt/k/wsl-backup/
 ssh {{laptophost}} mkdir -p wsl-backup && scp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz ~/homelab-secrets-*.tgz {{laptophost}}:wsl-backup/</pre></div>
     <p>The export only covers <code>~/unified-field</code> and your agent config. It misses Claude's memory and transcripts (<code>~/.claude/projects</code>), the <code>mountain-estate*</code> folders (some with uncommitted changes), <code>Books</code>, <code>projects</code>, <code>harrowtide</code> and the rest of your home folder. Archive the whole home folder to K: too, minus build output and caches, which rebuild. That's about 92 GB before compression; give it 20–40 minutes:</p>
-    <div class="cmd" data-where="this PC (WSL)"><pre>cd ~ && tar --zstd -cpf /mnt/k/wsl-backup/home.tar.zst \
+    <div class="ok-note">Done once already: <code>K:\wsl-backup\home.tar.zst</code> from 2026-12-18 13:44, checked identical to the original and readable to the end. Run this again just before the wipe only if something outside GitHub changed since then.</div>
+    <p>Build the archive on WSL's own disk, then copy it with Windows' <code>robocopy</code>. Writing a file this size straight to <code>/mnt/k</code> fails partway with "Cannot allocate memory".</p>
+    <div class="cmd" data-where="this PC (WSL)"><pre>cd ~ && tar --zstd -cpf ~/home.tar.zst --exclude=./home.tar.zst \
   --exclude=./.cache --exclude=./.rustup --exclude=./.cargo --exclude=./.npm --exclude=./.nvm \
   --exclude=./snap --exclude='./.vscode-server*' --exclude=./.cursor-server --exclude=./.local/share/docker \
+  --exclude='./.local/state/tachyon/swarm.db*' \
   --exclude=node_modules --exclude=target --exclude='target-*' --exclude='target_*' .
-tar --zstd -tf /mnt/k/wsl-backup/home.tar.zst | grep -c . && ls -lh /mnt/k/wsl-backup/</pre></div>
-    <p>The second line reads the archive back to the end. A file count and no error means it's whole.</p>
+tar --zstd -tf ~/home.tar.zst | grep -c .
+(cd /mnt/c && robocopy.exe '\\wsl.localhost\Ubuntu\home\{{user}}' 'K:\wsl-backup' home.tar.zst /J /NP); [ $? -le 1 ] && rm ~/home.tar.zst && ls -lh /mnt/k/wsl-backup/</pre></div>
+    <p>tar may end with "file changed as we read it" while the swarm is running. That's harmless. The second line reads the archive to the end: a file count and no error means it's whole. Robocopy's exit code 1 means it copied the file, and only then is the WSL copy deleted.</p>
     <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6. <b>Before the wipe, make sure you have the seven values step 6 asks for</b> (in your password manager), or know where to reissue each: <code>claude setup-token</code>, new GitHub tokens for <code>fork-pat</code>, <code>upstream-gh-token</code> and <code>git-read-pat</code>, a new private key and the app id from the GitHub App's settings, a new Magnon token.</div>
   </div>
 </section>
