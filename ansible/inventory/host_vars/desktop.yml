@@ -8,5 +8,14 @@ tachyon_build_slots: 1
 tachyon_swarm_enabled: false
 # No LAN cache server yet: sccache uses a local disk cache.
 sccache_mode: local
-wol_mac: ""
-hardware_notes: "dual-boot desktop (Ubuntu 26.04), i7-11700KF"
+# Killer E3100G 2.5 GbE (the wired port; OPNsense reserves the address for this MAC).
+wol_mac: "30:d0:42:e4:94:b7"
+hardware_notes: >-
+  Alienware Aurora R12 (BIOS 1.1.2), i7-11700KF, 32 GB, RTX 2080 Ti. Ubuntu on the
+  2 TB NVMe (X16 SSD, was WSL's J:); Windows on the 512 GB Micron 2300 NVMe.
+
+# Windows drives, shared with Ubuntu. GUIDs from Get-Partition in Windows.
+dual_boot_ntfs_mounts:
+  - {partuuid: 599f5abc-295c-4ef1-9857-b209b682138d, path: /mnt/c, label: "Windows (C:)", readonly: true}
+  - {partuuid: 5db280a7-8ba4-444f-9bad-c54169103eac, path: /mnt/d, label: "HDD 2 TB (D:)", readonly: false}
+  - {partuuid: 247e06e1-ed19-4a6c-84f7-4833f19f5bbc, path: /mnt/k, label: "SSD 1 TB (K:)", readonly: false}

@@ -217,36 +217,82 @@ cd ~/homelab && make health LIMIT={{laptophost}}</pre></div>
   </div>
 </div>
 
-<section class="step card" id="s0" data-title="Back up and stop WSL's swarm">
-  <h2><span class="num">1</span>Back up and stop WSL's swarm<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">Last thing in WSL. Pick a quiet moment: jobs still running are lost.</div>
+<section class="step card" id="s0" data-title="Back up WSL and stop its swarm">
+  <h2><span class="num">1</span>Back up WSL and stop its swarm<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Last thing in WSL. Ubuntu goes on the 2 TB NVMe, which is WSL's own disk (J:): <b>everything in WSL is erased</b>. Pick a quiet moment: swarm jobs still running are lost.</div>
   <div class="body">
-    <p>Stop the swarm first so the database copy is final, then copy the database, the live <code>swarm.toml</code> and the workspace export to the laptop and to the Windows side:</p>
+    <p>Stop the swarm so its database copy is final, then save the database, the live <code>swarm.toml</code> and the workspace export to the 1 TB SSD (K:) and the laptop. K: survives the install and Ubuntu mounts it, so restoring from it later is a plain copy.</p>
     <div class="cmd" data-where="this PC (WSL)"><pre>systemctl --user disable --now tachyon-swarm-watchdog.timer tachyon-swarm tachyon-credd
 cd ~ && sqlite3 ~/.local/state/tachyon/swarm.db ".backup $HOME/swarm-final.db"
 cp ~/unified-field/_wt-laptop/tachyon-live-0-2/poc-py/swarm.toml ~/swarm-final.toml
 ~/unified-field/tools/workspace/laptop-setup export ~/uf-export.tgz
-ssh {{laptophost}} mkdir -p wsl-backup && scp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz ~/homelab-secrets-*.tgz {{laptophost}}:wsl-backup/
-mkdir -p /mnt/c/Users/{{winuser}}/wsl-backup && cp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz /mnt/c/Users/{{winuser}}/wsl-backup/</pre></div>
-    <div class="note">Anything not pushed is lost with WSL. <code>laptop-setup export</code> warns about uncommitted files at the workspace root; commit them with <code>ufws</code> first. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal on this machine under WSL. Don't copy them; you seal fresh ones in step 6.</div>
+mkdir -p /mnt/k/wsl-backup && cp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz ~/homelab-secrets-*.tgz /mnt/k/wsl-backup/
+ssh {{laptophost}} mkdir -p wsl-backup && scp ~/swarm-final.db ~/swarm-final.toml ~/uf-export.tgz ~/homelab-secrets-*.tgz {{laptophost}}:wsl-backup/</pre></div>
+    <p>The export only covers <code>~/unified-field</code> and your agent config. It misses Claude's memory and transcripts (<code>~/.claude/projects</code>), the <code>mountain-estate*</code> folders (some with uncommitted changes), <code>Books</code>, <code>projects</code>, <code>harrowtide</code> and the rest of your home folder. Archive the whole home folder to K: too, minus build output and caches, which rebuild. That's about 92 GB before compression; give it 20–40 minutes:</p>
+    <div class="cmd" data-where="this PC (WSL)"><pre>cd ~ && tar --zstd -cpf /mnt/k/wsl-backup/home.tar.zst \
+  --exclude=./.cache --exclude=./.rustup --exclude=./.cargo --exclude=./.npm --exclude=./.nvm \
+  --exclude=./snap --exclude='./.vscode-server*' --exclude=./.cursor-server --exclude=./.local/share/docker \
+  --exclude=node_modules --exclude=target --exclude='target-*' --exclude='target_*' .
+tar --zstd -tf /mnt/k/wsl-backup/home.tar.zst | grep -c . && ls -lh /mnt/k/wsl-backup/</pre></div>
+    <p>The second line reads the archive back to the end. A file count and no error means it's whole.</p>
+    <div class="note">Anything not in <code>/mnt/k/wsl-backup</code> is gone after step 2. The archive holds your SSH keys and secrets, and K: is not encrypted, so delete <code>home.tar.zst</code> once you've restored what you need. The swarm's sealed credentials (<code>~/.config/tachyon/credd/*.cred</code>) only unseal under WSL and are useless afterwards; you seal fresh ones in step 6.</div>
   </div>
 </section>
 
-<section class="step card" id="d1" data-title="Install Ubuntu next to Windows">
-  <h2><span class="num">2</span>Install Ubuntu next to Windows<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">At the PC. About an hour.</div>
+<section class="step card" id="d1" data-title="Install Ubuntu on the 2 TB NVMe">
+  <h2><span class="num">2</span>Install Ubuntu on the 2 TB NVMe<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">At the PC. About an hour. Read from Windows on 2026-12-18: Alienware Aurora R12, BIOS 1.1.2, i7-11700KF, 32 GB, RTX 2080 Ti.</div>
   <div class="body">
+    <p>What happens to each drive:</p>
+    <table class="kv">
+      <tr><th>Drive</th><th>Now</th><th>After</th></tr>
+      <tr><td>Micron 2300 NVMe, 512 GB</td><td>C: Windows</td><td>Untouched. Ubuntu reads it at <code>/mnt/c</code> (read-only)</td></tr>
+      <tr><td><b>X16 SSD NVMe, 2 TB</b></td><td>J: (only WSL's disk)</td><td><b>Erased: Ubuntu</b></td></tr>
+      <tr><td>SanDisk SSD PLUS SATA, 1 TB</td><td>K: (the backup from step 1)</td><td>Shared: K: in Windows, <code>/mnt/k</code> in Ubuntu</td></tr>
+      <tr><td>Toshiba DT01ACA200 HDD, 2 TB</td><td>D:</td><td>Shared: D: in Windows, <code>/mnt/d</code> in Ubuntu</td></tr>
+    </table>
+    <p>Files on D: and K: are visible from both systems. Windows can't read Ubuntu's drive, so keep anything Windows needs on D: or K:.</p>
+
+    <h3>In Windows</h3>
+    <p>Open PowerShell <b>as administrator</b> (right-click Start → Terminal (Admin)):</p>
+    <div class="cmd" data-where="this PC (Windows, admin PowerShell)"><pre>manage-bde -status
+Get-Tpm | Select TpmPresent,TpmReady
+powercfg /h off
+reg add HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation /v RealTimeIsUniversal /t REG_DWORD /d 1 /f</pre></div>
+    <ul>
+      <li><b><code>manage-bde -status</code>:</b> if a drive shows "Protection On", save its recovery key first (<code>manage-bde -protectors -get C:</code>). Booting a USB stick can make Windows ask for it. If D: or K: is encrypted, Ubuntu can't open it.</li>
+      <li><b><code>Get-Tpm</code>:</b> both should say True. The swarm seals its secrets to the TPM (Intel PTT). If not, turn PTT on in the BIOS (F2).</li>
+      <li><b><code>powercfg /h off</code>:</b> turns off hibernation and Fast Startup. With either on, Windows leaves its drives half-closed and Ubuntu refuses to write to them.</li>
+      <li><b><code>RealTimeIsUniversal</code>:</b> both systems keep the hardware clock in UTC. Without it, Windows' clock is 8 hours off after every Ubuntu boot.</li>
+    </ul>
+    <p>The storage controller is already in AHCI mode and the NVMe drives use the standard driver, so the BIOS needs no RAID/RST change. Secure Boot can stay on.</p>
+
+    <h3>The USB stick</h3>
+    <p>Download Ubuntu 26.04 Desktop (ubuntu.com/download/desktop) and write it to a USB stick of 8 GB or more, for example with the laptop's <b>Startup Disk Creator</b> app. Plug it into this PC, restart, and tap <b>F12</b> at the Alienware logo. Pick the stick's <b>UEFI</b> entry.</p>
+
+    <h3>The installer</h3>
     <ol>
-      <li><b>In Windows first:</b> if BitLocker is on, save the recovery key (Settings → Privacy &amp; security → Device encryption, or <code>manage-bde -protectors -get C:</code>). Turn off Fast Startup (Control Panel → Power Options → "Choose what the power buttons do"), or Windows keeps its drive locked.</li>
-      <li><b>Space:</b> a second drive is easiest. Otherwise shrink the Windows partition in Disk Management. Give Ubuntu at least 400 GB: the workspace, cargo targets and the swarm's worktrees and images are large.</li>
-      <li><b>BIOS:</b> Intel PTT (the firmware TPM) on, so the swarm's secrets can be sealed to it. Secure Boot can stay on.</li>
-      <li>Write the 26.04 Desktop ISO to a USB stick and boot it. Choose <b>"Install Ubuntu alongside Windows Boot Manager"</b>, or "Manual" and pick the second drive. Don't touch the Windows partitions.</li>
-      <li>Your name / computer name: <code data-v="deskhost">desktop</code>; username <code data-v="user">seanorourke</code> (the swarm's paths are <code>/home/&lt;user&gt;/unified-field/…</code>).</li>
+      <li>Choose language and keyboard, connect to the wired network, then <b>Install Ubuntu</b> → <b>Interactive installation</b> → <b>Default selection</b>.</li>
+      <li>Tick <b>"Install third-party software for graphics and Wi-Fi hardware"</b> (the NVIDIA driver for the RTX 2080 Ti). With Secure Boot on, it asks you to set a password. After the first reboot a blue <b>"Perform MOK management"</b> screen appears: Enroll MOK → Continue → Yes → type that password → Reboot. Skip it and the NVIDIA driver won't load.</li>
+      <li>Disk setup: choose <b>Manual installation</b>. Find the drive by <b>name and size</b>: <code>nvme…n1</code>, <b>2.0 TB</b>, holding one NTFS partition of about 1.9 TB. Two other drives look close: <code>sd…</code> 2.0 TB is the Toshiba HDD (D:), and <code>nvme…</code> 512 GB is Windows. Don't touch either.
+        <ol type="a">
+          <li>On the 2 TB NVMe, select each partition (the 1.9 TB NTFS one and the 16 MB one) and delete it (<b>−</b>). The drive is now all free space.</li>
+          <li><b>+</b> on the free space: size <b>1024 MB</b>, used as <b>EFI System Partition</b>.</li>
+          <li><b>+</b> on the rest: <b>Ext4</b>, mount point <b><code>/</code></b>.</li>
+          <li><b>Device for boot loader installation:</b> the same 2 TB NVMe.</li>
+        </ol>
+        Ubuntu gets its own boot partition this way, so Windows updates can't overwrite it and the Windows drive is never written to.</li>
+      <li>Account: computer name <code data-v="deskhost">desktop</code>, username <code data-v="user">seanorourke</code> (the swarm's paths are <code>/home/&lt;user&gt;/unified-field/…</code>). Require a password to log in.</li>
+      <li>On the review screen, every change should be on the 2 TB NVMe. If any other drive is listed, go back. Then <b>Install</b>.</li>
     </ol>
-    <p>After the first boot into Ubuntu, open a terminal:</p>
+
+    <h3>First boot</h3>
+    <p>The PC should start Ubuntu. If it starts Windows, press F2 at boot and move <b>ubuntu</b> above <b>Windows Boot Manager</b> in the boot order. F12 always lets you pick one for a single boot. After step 4, Ubuntu's boot menu lists Windows too, for 10 seconds. Ubuntu stays the default, so a reboot comes back to Linux and the swarm.</p>
+    <p>Open a terminal:</p>
     <div class="cmd" data-where="on this PC (Ubuntu)"><pre>sudo apt update && sudo apt install -y openssh-server
 hostname; ip -4 -br addr show scope global</pre></div>
-    <p>The network card is the same, so OPNsense should hand out the same address as before (<code data-v="deskip">192.168.1.41</code>). If it changed, put the new one in "This PC IP".</p>
+    <p>Use the wired port (Killer E3100G 2.5 GbE, MAC <code>30:d0:42:e4:94:b7</code>). OPNsense ties the address to that card, so Ubuntu should get the same one as Windows (<code data-v="deskip">192.168.1.41</code>). If it changed, put the new one in "This PC IP".</p>
+    <div class="note">Back in Windows, the 2 TB drive is unreadable. If Windows offers to format it, say <b>No</b>. To clear WSL's dead entry, run <code>wsl --unregister Ubuntu</code> in Windows (its disk is already gone).</div>
   </div>
 </section>
 
@@ -275,7 +321,7 @@ EOF</pre></div>
   <div class="body">
     <div class="cmd" data-where="on the laptop"><pre>cd ~/homelab && make bootstrap HOST={{deskhost}}
 make workstations LIMIT={{deskhost}},monitoring_hub</pre></div>
-    <p>That sets up security updates, SSH hardening, the firewall, rootless Docker, the full toolchain (Rust 1.100.1 and the pinned nightlies, cargo tools, Node 20/22/24, Playwright, claude, VS Code), a local sccache, monitoring, and the swarm's volumes and units (left off until step 7).</p>
+    <p>That sets up security updates, SSH hardening, the firewall, rootless Docker, the full toolchain (Rust 1.100.1 and the pinned nightlies, cargo tools, Node 20/22/24, Playwright, claude, VS Code), a local sccache, monitoring, the swarm's volumes and units (left off until step 7), and the dual-boot pieces: C: (read-only), D: and K: mounted at <code>/mnt/c</code>, <code>/mnt/d</code>, <code>/mnt/k</code>, and Windows in the boot menu.</p>
     <p>The workspace repos and the tachyon checkout are private, so log in to GitHub on the PC, then run again:</p>
     <div class="cmd" data-where="on the laptop"><pre>ssh -t {{deskhost}} 'gh auth login --hostname github.com --git-protocol https --web && gh auth setup-git'
 make workstations LIMIT={{deskhost}},monitoring_hub</pre></div>
@@ -286,11 +332,19 @@ make workstations LIMIT={{deskhost}},monitoring_hub</pre></div>
 
 <section class="step card" id="d4" data-title="Restore your workspace">
   <h2><span class="num">5</span>Restore your workspace<label class="check"><input type="checkbox">done</label></h2>
-  <div class="when">On this PC, as yourself. Brings back the home config and work that was only in WSL.</div>
+  <div class="when">On this PC, as yourself. Brings back the home config and the work that was only in WSL, from the backup on K:.</div>
   <div class="body">
-    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>scp {{laptophost}}:wsl-backup/uf-export.tgz ~/
-~/unified-field/tools/workspace/laptop-setup import ~/uf-export.tgz
+    <p>Step 4 mounted the Windows drives (they're also in the Files sidebar). Check them, then import the workspace:</p>
+    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>findmnt -t ntfs3 -o TARGET,SOURCE,OPTIONS | cut -c1-80
+ls -lh /mnt/k/wsl-backup/
+cp /mnt/k/wsl-backup/uf-export.tgz ~/ && ~/unified-field/tools/workspace/laptop-setup import ~/uf-export.tgz
 ~/unified-field/tools/workspace/laptop-setup doctor</pre></div>
+    <p>Then unpack the home archive beside your new home folder and move back what you want. Claude's memory goes back to the same path, so it picks up where WSL left off:</p>
+    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>mkdir -p ~/wsl-home && tar --zstd -xpf /mnt/k/wsl-backup/home.tar.zst -C ~/wsl-home
+mkdir -p ~/.claude && cp -a ~/wsl-home/.claude/projects ~/.claude/
+mv ~/wsl-home/mountain-estate* ~/wsl-home/Books ~/wsl-home/projects ~/wsl-home/harrowtide ~/
+ls -A ~/wsl-home</pre></div>
+    <p>What <code>ls</code> still shows is everything else from WSL. Move what you need, then delete <code>~/wsl-home</code> and <code>/mnt/k/wsl-backup/home.tar.zst</code> (it holds secrets).</p>
     <p>Optional, while the PC is still idle: benchmark it (L1 in <code>docs/benchmarks/home-build-node.md</code>, about 2 hours). Running it before the swarm starts gives "this PC" a clean number to compare the server against.</p>
   </div>
 </section>
@@ -316,8 +370,8 @@ ls ~/.config/tachyon/credd/                  # 7 .cred files</pre></div>
   <div class="when">After the worker image finished building (step 4) and all 7 secrets are sealed.</div>
   <div class="body">
     <p><b>a.</b> Bring over WSL's database and config, and convert the database:</p>
-    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>scp {{laptophost}}:wsl-backup/swarm-final.db /tmp/old-swarm.db
-scp {{laptophost}}:wsl-backup/swarm-final.toml ~/unified-field/L4-composers/tachyon/poc-py/swarm.toml
+    <div class="cmd" data-where="on this PC (Ubuntu)"><pre>cp /mnt/k/wsl-backup/swarm-final.db /tmp/old-swarm.db
+cp /mnt/k/wsl-backup/swarm-final.toml ~/unified-field/L4-composers/tachyon/poc-py/swarm.toml
 mkdir -p ~/.local/state/tachyon
 cd ~/unified-field/L4-composers/tachyon/poc-py && python3 -m tachyon_swarm migrate-db /tmp/old-swarm.db ~/.local/state/tachyon/swarm.db</pre></div>
     <p><b>b.</b> Edit <code>swarm.toml</code> for its new home: set these near the top (replace existing lines), and replace the whole <code>[[boxes]]</code> list with this PC's own box. Remove the AWS boxes and the old WSL box.</p>
@@ -353,7 +407,7 @@ ssh {{deskhost}} swarm-backup     # one run now to prove it works</pre></div>
     <div class="cmd" data-where="on the laptop"><pre>cd ~/homelab && make health LIMIT={{deskhost}}
 make facts LIMIT={{deskhost}}</pre></div>
     <p>Green looks like: Ubuntu 26.04 with systemd 256+, TPM2 present, linger on, rootless Docker, the worker image, every tool with a version, <code>tachyon-credd</code> and <code>tachyon-swarm</code> active, and the swarm API answering.</p>
-    <p>Want to run Ansible from the PC too? Copy the secrets archive over (<code>scp {{laptophost}}:wsl-backup/homelab-secrets-*.tgz ~/</code>), clone <code>~/homelab</code>, unpack, and run <code>make setup</code>. Either machine can be the control node; keep one copy of the truth by pushing every change.</p>
+    <p>Want to run Ansible from the PC too? Copy the secrets archive over (<code>cp /mnt/k/wsl-backup/homelab-secrets-*.tgz ~/</code>), clone <code>~/homelab</code>, unpack, and run <code>make setup</code>. Either machine can be the control node; keep one copy of the truth by pushing every change.</p>
   </div>
 </section>
 

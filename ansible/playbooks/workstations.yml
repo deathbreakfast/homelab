@@ -15,6 +15,7 @@
     - {role: monitoring_agent, tags: [monitoring]}
     - {role: uf_workspace, tags: [workspace]}
     - {role: sccache_client, tags: [cache]}
+    - {role: dual_boot, tags: [dual_boot]}
   vars:
     base_auto_reboot: false
 
