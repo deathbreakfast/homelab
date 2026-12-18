@@ -151,7 +151,8 @@ sed -i 's/^ansible_host: .*/ansible_host: {{laptopip}}/' host_vars/{{laptophost}
 sed -i '/^admin_user:/d' host_vars/{{laptophost}}.yml && echo 'admin_user: {{laptopuser}}' >> host_vars/{{laptophost}}.yml
 git add -A . && git commit -m "Add the laptop as a control node" && git push</pre></div>
     <p>A short ssh name, used by the next steps:</p>
-    <div class="cmd" data-where="this PC (WSL)"><pre>cat >> ~/.ssh/config &lt;&lt;'EOF'
+    <div class="cmd" data-where="this PC (WSL)"><pre>touch ~/.ssh/config && sed -i '/^Host {{laptophost}}$/,/^$/d' ~/.ssh/config
+cat >> ~/.ssh/config &lt;&lt;'EOF'
 
 Host {{laptophost}}
   HostName {{laptopip}}
@@ -191,7 +192,8 @@ ssh {{laptophost}} 'tar xzf homelab-secrets-*.tgz && chmod 600 .vault_password.t
   <h2><span class="num">5</span>Run Ansible from the laptop<label class="check"><input type="checkbox">done</label></h2>
   <div class="when">On the laptop. From here on, the laptop is the control node.</div>
   <div class="body">
-    <div class="cmd" data-where="on the laptop"><pre>cat >> ~/.ssh/config &lt;&lt;'EOF'
+    <div class="cmd" data-where="on the laptop"><pre>touch ~/.ssh/config && sed -i '/^Host {{laptophost}}$/,/^$/d' ~/.ssh/config
+cat >> ~/.ssh/config &lt;&lt;'EOF'
 
 Host {{laptophost}}
   HostName {{laptopip}}
@@ -305,6 +307,7 @@ hostname; ip -4 -br addr show scope global</pre></div>
 sed -i 's/^ansible_host: .*/ansible_host: {{deskip}}/' host_vars/{{deskhost}}.yml
 sed -i 's/^swarm_clients: \[\].*/swarm_clients: [{{laptopip}}]/' group_vars/swarm_orchestrator/vars.yml
 git add -A . && git commit -m "This PC joins as a workstation" && git push
+touch ~/.ssh/config && sed -i '/^Host {{deskhost}}$/,/^$/d' ~/.ssh/config
 cat >> ~/.ssh/config &lt;&lt;'EOF'
 
 Host {{deskhost}}
@@ -498,6 +501,7 @@ git mv host_vars/forge-01.yml host_vars/{{host}}.yml
 sed -i 's/forge-01/{{host}}/g' hosts.yml host_vars/{{host}}.yml</pre></div>
     </div>
     <div class="cmd" data-where="on the laptop"><pre>cd ~/homelab && git add -A ansible/inventory && git commit -m "Build server {{host}} online" && git push
+touch ~/.ssh/config && sed -i '/^Host {{host}}$/,/^$/d' ~/.ssh/config
 cat >> ~/.ssh/config &lt;&lt;'EOF'
 
 Host {{host}}
