@@ -1,0 +1,38 @@
+---
+- name: The admin key already works (never lock yourself out)
+  ansible.builtin.assert:
+    that: ansible_user == admin_user
+    fail_msg: >-
+      Connected as {{ ansible_user }}, not {{ admin_user }}. Run `make bootstrap HOST={{ inventory_hostname }}`
+      first so key login works before passwords are turned off.
+  tags: [ssh]
+
+- name: sshd drop-in
+  ansible.builtin.template:
+    src: 60-homelab.conf.j2
+    dest: /etc/ssh/sshd_config.d/60-homelab.conf
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+  tags: [ssh]
+
+- name: fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+  when: ssh_fail2ban | bool
+  tags: [ssh]
+
+- name: fail2ban jail for sshd (LAN is never banned)
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/homelab.local
+    content: |
+      [DEFAULT]
+      ignoreip = 127.0.0.1/8 ::1 {{ homelab_lan_cidr }}
+      [sshd]
+      enabled = true
+      backend = systemd
+    mode: "0644"
+  when: ssh_fail2ban | bool
+  notify: Restart fail2ban
+  tags: [ssh]

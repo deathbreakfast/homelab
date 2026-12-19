@@ -1,0 +1,6 @@
+---
+- name: Restart setup guide
+  ansible.builtin.systemd:
+    name: setup-guide
+    state: restarted
+    daemon_reload: true

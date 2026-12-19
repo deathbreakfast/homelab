@@ -1,0 +1,9 @@
+---
+docker_rootless: true
+docker_data_root: /var/lib/docker
+# Docker's apt repo may not list a brand-new Ubuntu release yet; set to "noble" if it 404s.
+docker_apt_codename: "{{ ansible_distribution_release }}"
+docker_log_max_size: 50m
+docker_log_max_file: 3
+docker_prune_weekly: true
+docker_rootless_data_root: "{{ docker_data_root }}-{{ admin_user }}"

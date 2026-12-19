@@ -1,0 +1,27 @@
+---
+# make health [LIMIT=forge-01]: a doctor table per machine.
+- name: Health
+  hosts: linux_x86
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Doctor
+      ansible.builtin.script: "files/doctor.sh {{ 'control' if 'control_nodes' in group_names else 'build' }}"
+      register: doctor
+      changed_when: false
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ doctor.stdout_lines }}"
+    - name: Any FAIL fails the run
+      ansible.builtin.assert:
+        that: doctor.stdout_lines | select('match', '^FAIL') | list | length == 0
+        fail_msg: "{{ doctor.stdout_lines | select('match', '^FAIL') | list }}"
+        quiet: true
+
+- name: Pis reachable
+  hosts: raspberry_pis
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Ping
+      ansible.builtin.ping:

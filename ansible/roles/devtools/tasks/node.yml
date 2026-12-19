@@ -1,0 +1,99 @@
+---
+- name: nvm
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v{{ nvm_version }}/install.sh | PROFILE=/dev/null bash
+  args:
+    executable: /bin/bash
+    creates: "{{ devtools_home }}/.nvm/nvm.sh"
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: nvm in bash
+  ansible.builtin.blockinfile:
+    path: "{{ devtools_home }}/.bashrc"
+    marker: "# {mark} nvm (ansible)"
+    block: |
+      export NVM_DIR="$HOME/.nvm"
+      [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+    create: true
+    owner: "{{ admin_user }}"
+    mode: "0644"
+
+- name: Node versions
+  ansible.builtin.shell: |
+    . "$HOME/.nvm/nvm.sh"
+    nvm install {{ item }} >/dev/null
+  args:
+    executable: /bin/bash
+    creates: "{{ devtools_home }}/.nvm/versions/node/v{{ item }}/bin/node"
+  loop: "{{ node_versions }}"
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Default node
+  ansible.builtin.shell: |
+    . "$HOME/.nvm/nvm.sh"
+    [ "$(nvm alias default 2>/dev/null | grep -o 'v[0-9.]*' | head -1)" = "v{{ node_default }}" ] && exit 0
+    nvm alias default {{ node_default }} >/dev/null && echo changed
+  args:
+    executable: /bin/bash
+  register: devtools_node_default
+  changed_when: "'changed' in devtools_node_default.stdout"
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: claude CLI {{ claude_code_version }}
+  ansible.builtin.shell: |
+    . "$HOME/.nvm/nvm.sh"; nvm use {{ node_default }} >/dev/null
+    [ "$(claude --version 2>/dev/null | awk '{print $1}')" = "{{ claude_code_version }}" ] && exit 0
+    npm install -g "@anthropic-ai/claude-code@{{ claude_code_version }}" >/dev/null && echo changed
+  args:
+    executable: /bin/bash
+  register: devtools_claude
+  changed_when: "'changed' in devtools_claude.stdout"
+  when: devtools_claude | bool
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Playwright {{ playwright_version }} with Chromium
+  when: devtools_playwright | bool
+  block:
+    - name: State dir
+      ansible.builtin.file:
+        path: /var/lib/homelab
+        state: directory
+        mode: "0755"
+    - name: Playwright system libraries (root)
+      ansible.builtin.shell: |
+        . /home/{{ admin_user }}/.nvm/nvm.sh; nvm use {{ node_default }} >/dev/null
+        npx -y playwright@{{ playwright_version }} install-deps chromium
+      args:
+        executable: /bin/bash
+        creates: /var/lib/homelab/playwright-deps-{{ playwright_version }}
+      environment:
+        PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: "{{ 'ubuntu24.04-x64' if ansible_distribution_major_version | int > 24 else '' }}"
+    - name: Mark deps installed
+      ansible.builtin.file:
+        path: "/var/lib/homelab/playwright-deps-{{ playwright_version }}"
+        state: touch
+        modification_time: preserve
+        access_time: preserve
+        mode: "0644"
+    - name: Chromium for the user
+      ansible.builtin.shell: |
+        . "$HOME/.nvm/nvm.sh"; nvm use {{ node_default }} >/dev/null
+        npx -y playwright@{{ playwright_version }} install chromium
+      args:
+        executable: /bin/bash
+        creates: "{{ devtools_home }}/.cache/ms-playwright"
+      environment:
+        PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: "{{ 'ubuntu24.04-x64' if ansible_distribution_major_version | int > 24 else '' }}"
+      become: true
+      become_user: "{{ admin_user }}"
+    - name: The 26.04 override for every shell (Playwright has no ubuntu26.04 builds yet)
+      ansible.builtin.copy:
+        dest: /etc/profile.d/62-playwright.sh
+        content: "export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64\n"
+        mode: "0644"
+      when: ansible_distribution_major_version | int > 24

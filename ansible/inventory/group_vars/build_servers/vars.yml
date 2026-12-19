@@ -1,0 +1,33 @@
+---
+# Build servers: swarm boxes with NVMe data drives.
+
+# Swarm 0.2 build tokens on this host. Each token is one build at a time with its own
+# target dir; heavy jobs (FamBam full runs) take 2. Sizing rule from the build-node study:
+# 44-48 GiB RAM and 4-8 cores per token, plus 16 GiB for the host. `make facts` prints the
+# value the hardware supports. Override per host in host_vars.
+tachyon_build_slots: 1
+
+# Storage. The data drives hold /srv/tachyon (worktrees, targets, mirrors, cargo cache)
+# and /srv/cache (the build cache). Leave data_disks empty to use the root filesystem.
+storage_data_disks: []                # e.g. [/dev/nvme1n1, /dev/nvme2n1]
+storage_layout: lvm                   # lvm (one volume group across the drives) | single
+storage_fs: ext4
+storage_mounts:
+  - {path: /srv/tachyon, size: "80%VG"}
+  - {path: /srv/cache, size: "100%FREE"}
+
+# Docker data root lives on the data drives so images don't fill the boot SSD.
+docker_data_root: /srv/tachyon/docker
+
+# Swarm env every build uses (same as swarm.toml BOX_ENV on the AWS boxes).
+swarm_box_env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+# sccache on the host shell (bench and manual runs).
+sccache_mode: s3                      # s3 (LAN cache server) | local | off
+sccache_local_dir: /srv/cache/sccache-local
+sccache_local_size: 200G
+
+firewall_extra_rules: []
+bench_root: /srv/tachyon/bench

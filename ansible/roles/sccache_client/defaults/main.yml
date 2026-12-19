@@ -1,0 +1,7 @@
+---
+sccache_mode: s3            # s3 | local | off
+sccache_local_dir: "/home/{{ admin_user }}/.cache/sccache"
+sccache_local_size: 50G
+# RUSTC_WRAPPER=sccache in every login shell of the admin user. The swarm's containers don't
+# read this (0.2 doesn't wire sccache into jobs yet); it covers manual, bench and tachyon-ci runs.
+sccache_wrapper_global: true

@@ -1,0 +1,6 @@
+{
+  "data-root": "{{ docker_rootless_data_root if docker_rootless else docker_data_root }}",
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "{{ docker_log_max_size }}", "max-file": "{{ docker_log_max_file }}"},
+  "features": {"buildkit": true}
+}

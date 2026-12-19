@@ -1,0 +1,45 @@
+---
+# ufw: deny inbound by default, allow only what each host group needs.
+- name: ufw installed
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+  tags: [firewall]
+
+- name: SSH and LAN ports from the LAN
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+    src: "{{ homelab_lan_cidr }}"
+    comment: homelab lan
+  loop: "{{ firewall_lan_tcp_ports }}"
+  tags: [firewall]
+
+- name: Exporter ports from the monitoring hub only
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+    src: "{{ hostvars[monitoring_hub_host].ansible_host }}"
+    comment: monitoring hub
+  loop: "{{ firewall_hub_tcp_ports }}"
+  tags: [firewall]
+
+- name: Role and host rules
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    src: "{{ item.from | default(homelab_lan_cidr) }}"
+    comment: "{{ item.comment | default('homelab') }}"
+  loop: "{{ firewall_extra_rules + (firewall_role_rules | default([])) }}"
+  tags: [firewall]
+
+- name: Default deny inbound, allow outbound, enable
+  community.general.ufw:
+    state: "{{ 'enabled' if firewall_enabled else 'disabled' }}"
+    direction: incoming
+    policy: deny
+  when: ansible_virtualization_type not in ['docker', 'container', 'lxc', 'podman']
+  tags: [firewall]

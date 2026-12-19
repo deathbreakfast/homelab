@@ -1,0 +1,29 @@
+---
+# make bench HOST=forge-01 BLOCK=H0|H1|H2|H3|all   start a benchmark round in tmux on the host
+# make bench HOST=forge-01 BLOCK=fetch             copy results back to ./bench-results/<host>/
+- name: Bench
+  hosts: "{{ target | default('none') }}"
+  become: true
+  become_user: "{{ admin_user }}"
+  vars:
+    blk: "{{ block_name | default('H0') }}"
+  tasks:
+    - name: Start {{ blk }} in tmux session "bench"
+      ansible.builtin.shell: |
+        tmux has-session -t bench 2>/dev/null && { echo "a bench session is already running (ssh in, tmux attach -t bench)"; exit 3; }
+        tmux new -d -s bench "bash -lc '{{ bench_root }}/scripts/home-bench.sh {{ blk }} 2>&1 | tee {{ bench_root }}/results/last-{{ blk }}.log'"
+        echo "started; watch with: ssh {{ inventory_hostname }} -t tmux attach -t bench"
+      register: st
+      when: blk != 'fetch'
+      changed_when: true
+    - name: Started
+      ansible.builtin.debug:
+        msg: "{{ st.stdout }}"
+      when: blk != 'fetch'
+    - name: Fetch results
+      ansible.posix.synchronize:
+        mode: pull
+        src: "{{ bench_root }}/results/"
+        dest: "{{ playbook_dir }}/../../../bench-results/{{ inventory_hostname }}/"
+      become: false
+      when: blk == 'fetch'

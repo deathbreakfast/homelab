@@ -1,6 +1,6 @@
 ---
 - name: Trigger manual Paperless-ngx backup
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     backup_script_path: "/opt/backups/paperless/scripts/backup_paperless.sh"

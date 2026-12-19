@@ -1,0 +1,28 @@
+---
+# make postgres ACTION=up|repair|down [LIMIT=...]: the uf-ci-postgres container manual
+# gate runs and #[ignore] backend tests use (nucleus/nucleus on 127.0.0.1:5432). Swarm jobs
+# don't need it: 0.2 starts each ci.yml's services per job.
+- name: uf-ci-postgres
+  hosts: linux_x86
+  become: true
+  become_user: "{{ admin_user }}"
+  tasks:
+    - name: "{{ action | default('up') }}"
+      ansible.builtin.shell: |
+        export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+        case {{ action | default('up') }} in
+          up) docker inspect uf-ci-postgres >/dev/null 2>&1 && { docker start uf-ci-postgres >/dev/null; echo running; exit 0; }
+              docker run -d --name uf-ci-postgres --restart unless-stopped -p 127.0.0.1:5432:5432 \
+                -e POSTGRES_USER=nucleus -e POSTGRES_PASSWORD=nucleus -e POSTGRES_DB=nucleus postgres:16 >/dev/null
+              for i in $(seq 30); do docker exec uf-ci-postgres pg_isready -U nucleus -q && break; sleep 1; done
+              docker exec uf-ci-postgres psql -U nucleus -qc "DO \$\$BEGIN CREATE ROLE chronon LOGIN PASSWORD 'chronon'; EXCEPTION WHEN duplicate_object THEN NULL; END\$\$;"
+              echo created ;;
+          # Rootless Docker sometimes leaves it Up with no network ("Networks {}"): 5432 refuses.
+          repair) docker network connect bridge uf-ci-postgres 2>/dev/null; docker restart uf-ci-postgres >/dev/null && echo repaired ;;
+          down) docker rm -f uf-ci-postgres >/dev/null 2>&1; echo removed ;;
+        esac
+      register: pg
+      changed_when: "'running' not in pg.stdout"
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ pg.stdout_lines }}"

@@ -1,6 +1,6 @@
 ---
 - name: Restore Paperless-ngx from backup
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     # Backup configuration

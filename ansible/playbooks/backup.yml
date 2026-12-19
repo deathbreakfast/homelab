@@ -1,6 +1,6 @@
 ---
 - name: Set up Paperless-ngx backup system
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     # Backup configuration

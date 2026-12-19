@@ -1,0 +1,45 @@
+---
+devtools_rust: true
+devtools_node: true
+devtools_playwright: false
+devtools_claude: true
+devtools_desktop_apps: false
+devtools_apt_packages:
+  - build-essential
+  - pkg-config
+  - libssl-dev
+  - libsqlite3-dev
+  - libpq-dev
+  - cmake
+  - clang
+  - lld
+  - mold
+  - protobuf-compiler
+  - git-lfs
+  - zsh
+  - ripgrep
+  - fd-find
+  - jq
+  - yq
+  - sqlite3
+  - python3
+  - python3-venv
+  - python3-pip
+  - python3-yaml
+  - pipx
+  - shellcheck
+  - bats
+  - direnv
+  - age
+  - socat
+  - bubblewrap
+  - fio
+  - sysstat
+  - tesseract-ocr
+  - poppler-utils
+  - openssh-client
+devtools_desktop_packages:
+  - fonts-jetbrains-mono
+  - xclip
+  - wl-clipboard
+devtools_home: "/home/{{ admin_user }}"

@@ -1,0 +1,77 @@
+---
+- name: Build packages
+  ansible.builtin.apt:
+    name: "{{ devtools_apt_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  tags: [devtools, apt]
+
+- name: GitHub CLI (from GitHub's apt repo)
+  tags: [devtools, apt]
+  block:
+    - name: gh key
+      ansible.builtin.get_url:
+        url: https://cli.github.com/packages/githubcli-archive-keyring.gpg
+        dest: /etc/apt/keyrings/githubcli.gpg
+        mode: "0644"
+    - name: gh repo
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/github-cli.list
+        content: "deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main\n"
+        mode: "0644"
+      register: devtools_gh_repo
+    - name: gh
+      ansible.builtin.apt:
+        name: gh
+        update_cache: "{{ devtools_gh_repo is changed }}"
+
+- name: fd and bat under their usual names
+  ansible.builtin.file:
+    src: /usr/bin/fdfind
+    dest: /usr/local/bin/fd
+    state: link
+  tags: [devtools]
+
+- name: binaryen (wasm-opt) {{ binaryen_version }}
+  ansible.builtin.unarchive:
+    src: "https://github.com/WebAssembly/binaryen/releases/download/version_{{ binaryen_version }}/binaryen-version_{{ binaryen_version }}-x86_64-linux.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/binaryen-version_{{ binaryen_version }}/bin/wasm-opt"
+  tags: [devtools, binaryen]
+
+- name: wasm-opt on PATH
+  ansible.builtin.file:
+    src: "/opt/binaryen-version_{{ binaryen_version }}/bin/wasm-opt"
+    dest: /usr/local/bin/wasm-opt
+    state: link
+    force: true
+  tags: [devtools, binaryen]
+
+- name: Rust
+  ansible.builtin.include_tasks: rust.yml
+  when: devtools_rust | bool
+  tags: [devtools, rust]
+
+- name: Node, Playwright, claude
+  ansible.builtin.include_tasks: node.yml
+  when: devtools_node | bool
+  tags: [devtools, node]
+
+- name: Desktop extras
+  ansible.builtin.include_tasks: desktop.yml
+  when: devtools_desktop_apps | bool
+  tags: [devtools, desktop]
+
+- name: Swarm build env in every login shell
+  ansible.builtin.copy:
+    dest: /etc/profile.d/61-uf-build.sh
+    content: |
+      # Managed by Ansible (homelab devtools role): the env the swarm's boxes build with.
+      {% for k, v in (swarm_box_env | default({})).items() %}
+      export {{ k }}={{ v }}
+      {% endfor %}
+      export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+    mode: "0644"
+  tags: [devtools]

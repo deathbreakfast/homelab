@@ -1,0 +1,10 @@
+---
+# Copy to forge-02.yml, set ansible_host, then in hosts.yml uncomment forge-02 under
+# build_servers and swarm_workers. Then: make bootstrap HOST=forge-02 && make site LIMIT=forge-02
+ansible_host: 192.168.1.61
+tachyon_build_slots: 1
+storage_data_disks: []
+sccache_mode: s3                       # uses forge-01's cache over the LAN
+ipmi_host: ""
+wol_mac: ""
+hardware_notes: "1-slot build server"

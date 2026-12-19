@@ -1,6 +1,6 @@
 ---
 - name: Verify Paperless-ngx backup integrity
-  hosts: raspberry_pis
+  hosts: paperless_hosts
   become: true
   vars:
     verify_script_path: "/opt/backups/paperless/scripts/verify_backup.sh"

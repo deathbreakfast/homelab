@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Homelab setup guide (page and shared progress)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 {{ setup_guide_dir }}/server.py {{ setup_guide_port }}
+Environment=GUIDE_ROOT={{ setup_guide_dir }}/www
+DynamicUser=yes
+StateDirectory=setup-guide
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

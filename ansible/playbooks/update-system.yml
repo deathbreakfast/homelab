@@ -1,6 +1,6 @@
 ---
 - name: Update all systems
-  hosts: all
+  hosts: raspberry_pis
   become: true
   tasks:
     - name: Include apt update and upgrade tasks

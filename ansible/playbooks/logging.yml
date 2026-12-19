@@ -1,6 +1,6 @@
 ---
 - name: Deploy centralized logging stack
-  hosts: all
+  hosts: raspberry_pis
   become: true
   roles:
     - grafana_loki

@@ -1,0 +1,38 @@
+---
+# make swarm ACTION=status|start|stop|restart|logs|update [REF=feat/swarm-0.2]
+#   stop/start = the orchestrator only; running jobs keep going and are adopted on start.
+#   update     = fetch and fast-forward the tachyon checkout to REF, then restart.
+- name: Swarm
+  hosts: swarm_orchestrator
+  become: true
+  become_user: "{{ admin_user }}"
+  vars:
+    act: "{{ action | default('status') }}"
+  tasks:
+    - name: uid
+      ansible.builtin.command: id -u
+      register: uid
+      changed_when: false
+    - name: "{{ act }}"
+      ansible.builtin.shell: |
+        export XDG_RUNTIME_DIR=/run/user/{{ uid.stdout }} DOCKER_HOST=unix:///run/user/{{ uid.stdout }}/docker.sock
+        cd {{ tachyon_checkout }}/poc-py 2>/dev/null || { echo "no tachyon checkout yet"; exit 0; }
+        case {{ act }} in
+          status)  systemctl --user --no-pager status tachyon-credd tachyon-swarm | grep -E '●|Active:'
+                   echo "containers: $(docker ps --filter name=tachyon --format '{{ '{{' }}.Names{{ '}}' }} ({{ '{{' }}.Status{{ '}}' }})' | tr '\n' ' ')"
+                   timeout 20 python3 -m tachyon_swarm status 2>&1 | head -30 ;;
+          start)   systemctl --user start tachyon-credd tachyon-swarm && echo started ;;
+          stop)    systemctl --user stop tachyon-swarm && echo "stopped (running jobs continue)" ;;
+          restart) systemctl --user restart tachyon-swarm && echo restarted ;;
+          logs)    journalctl --user -u tachyon-swarm -n 80 --no-pager ;;
+          update)  git -C .. fetch -q origin && git -C .. checkout -q {{ ref | default(tachyon_ref) }} && git -C .. merge -q --ff-only origin/{{ ref | default(tachyon_ref) }} \
+                     && echo "at $(git -C .. log -1 --oneline)" && systemctl --user restart tachyon-swarm ;;
+          *) echo "unknown ACTION {{ act }}"; exit 2 ;;
+        esac
+      args:
+        executable: /bin/bash
+      register: out
+      changed_when: act not in ['status', 'logs']
+    - name: Output
+      ansible.builtin.debug:
+        msg: "{{ out.stdout_lines }}"

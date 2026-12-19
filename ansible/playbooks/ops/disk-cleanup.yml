@@ -1,0 +1,82 @@
+---
+# make cleanup [LIMIT=...] [DAYS=3] [DEEP=1]: free disk the way we did by hand on the AWS boxes.
+#  - cargo target dirs nobody touched in DAYS days, skipped while any cargo/rustc runs
+#  - tachyon-ci run dirs older than a day, ship-gate caches
+#  - Docker build cache and dangling images; DEEP=1 also drops images unused for a week
+#  - journal over its cap
+- name: Disk cleanup
+  hosts: linux_x86
+  become: true
+  vars:
+    days: "{{ cleanup_days | default(3) }}"
+    deep: "{{ cleanup_deep | default(false) | bool }}"
+  tasks:
+    - name: Free before
+      ansible.builtin.shell: df -h --output=target,avail / /srv/tachyon /srv/cache 2>/dev/null | tail -n +2
+      register: before
+      changed_when: false
+
+    - name: Is anything building?
+      ansible.builtin.shell: pgrep -c -x 'cargo|rustc|cc1plus|ld.lld|mold' || true
+      register: busy
+      changed_when: false
+
+    - name: Old target dirs (not while building)
+      ansible.builtin.shell: |
+        set -o pipefail
+        n=0
+        idle() { [ -z "$(find "$1" -mindepth 1 -maxdepth 3 -newermt "-{{ days }} days" -print -quit)" ]; }
+        cands() {
+          find /home/{{ admin_user }}/.cache/uf-target /srv/tachyon/targets -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null
+          find /home/{{ admin_user }}/unified-field -maxdepth 5 -type d \( -name target -o -name 'target-*' \) -prune -print0 2>/dev/null
+        }
+        while IFS= read -r -d '' d; do
+          if idle "$d"; then rm -rf "$d"; n=$((n+1)); echo "removed $d"; fi
+        done < <(cands)
+        echo "removed $n target dirs"
+      args:
+        executable: /bin/bash
+      register: targets
+      changed_when: "'removed 0 target dirs' not in targets.stdout"
+      when: busy.stdout | int == 0
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: tachyon-ci runs older than a day, ship-gate caches
+      ansible.builtin.shell: |
+        find ~/.cache/tachyon-ci -mindepth 1 -maxdepth 1 -mtime +1 -exec rm -rf {} + 2>/dev/null
+        find ~/.cache -maxdepth 1 -name 'uf-ship-gate*' -mtime +{{ days }} -exec rm -rf {} + 2>/dev/null
+        true
+      changed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: Docker
+      ansible.builtin.shell: |
+        export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+        docker builder prune -f --filter until=72h | tail -1
+        docker image prune -f | tail -1
+        docker container prune -f --filter until=48h | tail -1
+        {% if deep %}docker image prune -a -f --filter until=168h --filter 'label!=keep' | tail -1{% endif %}
+      register: dock
+      changed_when: false
+      failed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: Journal
+      ansible.builtin.command: journalctl --vacuum-time=14d
+      changed_when: false
+
+    - name: Free after
+      ansible.builtin.shell: df -h --output=target,avail / /srv/tachyon /srv/cache 2>/dev/null | tail -n +2
+      register: after
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "before: {{ before.stdout_lines }}"
+          - "after:  {{ after.stdout_lines }}"
+          - "{{ 'targets skipped: a build is running' if busy.stdout | int > 0 else (targets.stdout_lines | last) }}"
+          - "docker: {{ dock.stdout_lines }}"

@@ -1,0 +1,49 @@
+---
+base_swapfile_gb: 8
+base_unattended_upgrades: true
+base_auto_reboot: false
+base_journal_max: 1G
+base_packages:
+  - acl
+  - ca-certificates
+  - curl
+  - wget
+  - gnupg
+  - git
+  - htop
+  - btop
+  - iotop
+  - sysstat
+  - ncdu
+  - tree
+  - jq
+  - tmux
+  - neovim
+  - rsync
+  - unzip
+  - zstd
+  - xz-utils
+  - bc
+  - lsof
+  - dnsutils
+  - net-tools
+  - iperf3
+  - smartmontools
+  - nvme-cli
+  - lm-sensors
+  - ipmitool
+  - pciutils
+  - usbutils
+  - dmidecode
+  - chrony
+  - needrestart
+  - unattended-upgrades
+  - apt-listchanges
+  - tpm2-tools
+base_sysctl:
+  vm.swappiness: 10
+  fs.inotify.max_user_watches: 1048576
+  fs.inotify.max_user_instances: 1024
+  fs.file-max: 2097152
+  kernel.pid_max: 4194304
+  net.core.somaxconn: 4096

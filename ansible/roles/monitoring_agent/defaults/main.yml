@@ -1,0 +1,3 @@
+---
+monitoring_promtail: true            # ship the journal to Loki on the hub (via Grafana Alloy)
+monitoring_textfile_dir: /var/lib/prometheus/node-exporter

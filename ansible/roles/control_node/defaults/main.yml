@@ -1,0 +1,4 @@
+---
+control_node_repo_url: https://github.com/deathbreakfast/homelab.git
+control_node_repo_ref: main
+control_node_repo_dir: "/home/{{ admin_user }}/homelab"

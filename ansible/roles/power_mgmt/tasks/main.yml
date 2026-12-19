@@ -1,0 +1,27 @@
+---
+# Runs on the control node. action: status | on | off | soft | wake
+- name: Status over IPMI
+  ansible.builtin.command: >-
+    ipmitool -I lanplus -H {{ ipmi_host }} -U {{ ipmi_user }} -E chassis power {{ power_ipmi_verb }}
+  environment:
+    IPMI_PASSWORD: "{{ ipmi_password }}"
+  vars:
+    power_ipmi_verb: "{{ {'status': 'status', 'on': 'on', 'off': 'off', 'soft': 'soft'}[power_action] }}"
+  delegate_to: localhost
+  become: false
+  register: power_ipmi
+  changed_when: power_action != 'status'
+  when: ipmi_host != '' and power_action in ['status', 'on', 'off', 'soft']
+  no_log: false
+
+- name: Wake-on-LAN
+  community.general.wakeonlan:
+    mac: "{{ wol_mac }}"
+    broadcast: "{{ wol_broadcast | default('255.255.255.255') }}"
+  delegate_to: localhost
+  become: false
+  when: wol_mac != '' and power_action == 'wake'
+
+- name: Result
+  ansible.builtin.debug:
+    msg: "{{ power_ipmi.stdout | default('no IPMI configured (set ipmi_host in host_vars)' if ipmi_host == '' else 'done') }}"

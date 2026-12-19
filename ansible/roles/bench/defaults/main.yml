@@ -1,0 +1,11 @@
+---
+# Home build-node benchmark (docs/benchmarks/home-build-node.md). Same workload and commits
+# as the AWS build-node-sim study, so the numbers line up row for row.
+# Harness scripts come from your uf-live-cloud-lab checkout on the control node.
+bench_scripts_src: "{{ lookup('env', 'HOME') }}/unified-field/uf-live-cloud-lab/workstation/reports/build-node-sim-2-20261203/scripts/"
+bench_repos:
+  - {name: magnon, url: https://github.com/deathbreakfast/magnon.git, path: L3-zone-products/magnon, a: 0c4df935, b: 0dbc3a7c}
+  - {name: polaron, url: https://github.com/deathbreakfast/polaron.git, path: L3-zone-products/polaron, a: 07ae177, b: 9bae891}
+  - {name: valence, url: https://github.com/deathbreakfast/valence.git, path: L0-upstream-cores/valence, a: 22af989, b: f4a9d34}
+bench_kernel_url: https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.tar.xz
+bench_worker_mem_gib: 44

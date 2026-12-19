@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# home-bench.sh <block> [label]: home build-node benchmark rounds (installed by Ansible, bench role).
+#
+# Blocks (docs/benchmarks/home-build-node.md has the plan and the comparison table):
+#   H0  calibration: lscpu, kernel build on 8 cores and on all cores, fio on /srv/tachyon,
+#       Magnon e2e server startup on one idle core                      ~45 min
+#   H1  one worker on 8 cores, 44 GiB: Magnon, Polaron, Valence cold + warm    ~3 h
+#   H2  four workers at once (the 4-slot config), mixed repos, cold + warm      ~2 h
+#   H3  sccache over the LAN: Polaron cold with an empty cache, then a fresh
+#       target with the warm cache (the AWS sccache study's question)            ~1.5 h
+#   all H0 then H1 then H2 then H3
+#
+# Run it in tmux, the swarm paused (nothing else building):
+#   tmux new -s bench '{{ bench_root }}/scripts/home-bench.sh all'
+# Results: {{ bench_root }}/results/<date>-<block>/ (round.tsv per round, logs, pressure samples).
+set -uo pipefail
+cd "$(dirname "$0")"
+U=$HOME/unified-field
+MAG=$U/L3-zone-products/magnon POL=$U/L3-zone-products/polaron VAL=$U/L0-upstream-cores/valence
+M="0c4df935 0dbc3a7c" P="07ae177 9bae891" V="22af989 f4a9d34"
+MEM={{ bench_worker_mem_gib }}
+ROOT={{ bench_root }}/work
+STAMP=$(date +%Y%m%d)
+block=${1:?block: H0 H1 H2 H3 all}
+
+# cpus <first-core> <n-cores>: every hardware thread of n whole cores on socket 0.
+cpus() { lscpu -p=CPU,CORE,SOCKET | grep -v '^#' | awk -F, -v a="$1" -v n="$2" '
+  $3==0 { if (!($2 in idx)) { idx[$2]=k++ } if (idx[$2]>=a && idx[$2]<a+n) out=out (out?",":"") $1 } END { print out }'; }
+ncores=$(lscpu -p=CORE,SOCKET | grep -v '^#' | awk -F, '$2==0' | sort -u | wc -l)
+clean() { rm -rf "$ROOT"/*; for r in "$MAG" "$POL" "$VAL"; do git -C "$r" worktree prune; done; mkdir -p "$ROOT"; }
+out() { local d={{ bench_root }}/results/$STAMP-$1; mkdir -p "$d"; echo "$d"; }
+swarm_idle() {
+  local n; n=$(docker ps -q --filter name=tachyon 2>/dev/null | wc -l)
+  (( n == 0 )) || { echo "home-bench: $n swarm containers are running; pause the swarm first (make swarm ACTION=pause)" >&2; exit 7; }
+}
+
+H0() {
+  local R; R=$(out H0)
+  lscpu > "$R/lscpu.txt"; nproc > "$R/nproc.txt"; free -g > "$R/free.txt"
+  sudo -n dmidecode -t memory > "$R/dmidecode-memory.txt" 2>/dev/null || true
+  lsblk -o NAME,MODEL,SIZE,ROTA,TYPE,MOUNTPOINTS > "$R/lsblk.txt"
+  ./bns-kbuild.sh "$ROOT/kb" "$(cpus 0 8)" 8c "$R/kbuild.tsv"
+  ./bns-kbuild.sh "$ROOT/kb" "$(cpus 0 "$ncores")" all "$R/kbuild.tsv"
+  # Drive check on the swarm volume: sequential write, random 70/30, then 100 GiB sustained.
+  local c="--ioengine=libaio --direct=1 --group_reporting --output-format=json"
+  fio --name=seqw --filename=/srv/tachyon/fio.dat --size=20G --rw=write --bs=1M --iodepth=32 --runtime=60 --time_based $c > "$R/fio-seqw.json"
+  fio --name=rand --filename=/srv/tachyon/fio.dat --size=20G --rw=randrw --rwmixread=70 --bs=4k --iodepth=32 --numjobs=4 --runtime=60 --time_based $c > "$R/fio-rand.json"
+  for s in $(seq 1 10); do
+    fio --name=sus-$s --filename=/srv/tachyon/sus.dat --offset=$(( (s - 1) * 10 ))G --size=10G --rw=write --bs=1M --iodepth=32 $c > "$R/fio-sustained-$s.json"
+  done
+  rm -f /srv/tachyon/fio.dat /srv/tachyon/sus.dat
+  echo "H0 done: $R"
+}
+
+H1() {
+  local R; R=$(out H1)
+  for spec in "magnon $M $MAG" "polaron $P $POL" "valence $V $VAL"; do
+    set -- $spec; clean
+    ./bns-round.sh "$R/$1" "$1" "$1 $2 $3 2 --repo $4 --root $ROOT --cpus $(cpus 0 8) --mem $MEM"
+  done
+  # Magnon e2e server startup on one idle core (Block D's last column), from the target H1 built.
+  local site=$ROOT/wt-magnon/examples/magnon-app-e2e/site bin=$ROOT/target-magnon-e2e/debug/magnon-app-e2e
+  if [[ -x $bin ]]; then
+    mkdir -p "$ROOT/probe"; cd "$ROOT/probe"
+    ( exec env MAGNON_FIXED_TODAY=2026-06-15 LEPTOS_OUTPUT_NAME=magnon-app-e2e LEPTOS_SITE_ROOT=$site \
+        LEPTOS_SITE_PKG_DIR=pkg LEPTOS_SITE_ADDR=127.0.0.1:3399 LEPTOS_ENV=DEV taskset -c 2 $bin > server.log 2>&1 </dev/null ) &
+    local p=$! t0; t0=$(date +%s)
+    while kill -0 $p 2>/dev/null && (( $(date +%s) - t0 < 900 )); do
+      [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3399/health) == 200 ]] && break; sleep 1
+    done
+    echo -e "magnon-e2e-startup\t$(( $(date +%s) - t0 ))" | tee "$R/startup.tsv"
+    kill $p 2>/dev/null; cd - >/dev/null
+  fi
+  echo "H1 done: $R"
+}
+
+H2() {
+  local R n; R=$(out H2); n=$(( ncores / 4 )); (( n > 8 )) && n=8; clean
+  echo "4 workers x $n cores x ${MEM} GiB" > "$R/layout.txt"
+  ./bns-round.sh "$R/mixed" magnon \
+    "magnon $M 2 --repo $MAG --root $ROOT/w1 --cpus $(cpus 0 $n) --mem $MEM" \
+    "polaron $P 4 --repo $POL --root $ROOT/w2 --cpus $(cpus $n $n) --mem $MEM" \
+    "valence $V 4 --repo $VAL --root $ROOT/w3 --cpus $(cpus $((2*n)) $n) --mem $MEM" \
+    "valb $V 4 --repo $VAL --root $ROOT/w4 --cpus $(cpus $((3*n)) $n) --mem $MEM"
+  echo "H2 done: $R"
+}
+
+H3() {
+  local R; R=$(out H3)
+  [[ -r $HOME/.config/sccache/env ]] || { echo "H3 needs the sccache client (make site)" >&2; return 7; }
+  # shellcheck disable=SC1091
+  . "$HOME/.config/sccache/env"; export RUSTC_WRAPPER=sccache SCCACHE_S3_KEY_PREFIX=bench-$STAMP/
+  sccache --stop-server >/dev/null 2>&1 || true; sccache --start-server
+  clean; ./bns-round.sh "$R/cold-empty-cache" polaron "polaron $P 1 --repo $POL --root $ROOT --cpus $(cpus 0 8) --mem $MEM"
+  sccache --show-stats > "$R/stats-after-cold.txt"; sccache --zero-stats
+  clean; ./bns-round.sh "$R/fresh-target-warm-cache" polaron "polaron $P 1 --repo $POL --root $ROOT --cpus $(cpus 0 8) --mem $MEM"
+  sccache --show-stats > "$R/stats-after-warm.txt"
+  echo "H3 done: $R"
+}
+
+swarm_idle
+case $block in
+  H0|H1|H2|H3) "$block" ;;
+  all) H0; H1; H2; H3 ;;
+  *) echo "unknown block $block" >&2; exit 2 ;;
+esac

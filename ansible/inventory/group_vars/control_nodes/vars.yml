@@ -1,0 +1,5 @@
+---
+# Machines you run Ansible from (the Ubuntu laptop). Base setup and monitoring, no toolchain.
+control_node_repo_ref: build-server     # main once the build-server PR merges
+base_swapfile_gb: 0                     # keep the installer's swap
+monitoring_promtail: true

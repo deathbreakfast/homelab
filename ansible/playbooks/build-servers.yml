@@ -1,0 +1,45 @@
+---
+# Build servers: Ubuntu 26.04, data drives, rootless Docker, toolchains, swarm box,
+# build cache, monitoring. Order matters: bind mounts go in before anything fills ~/.cache.
+- name: Build servers
+  hosts: build_servers
+  become: true
+  roles:
+    - {role: base, tags: [base]}
+    - {role: ssh_hardening, tags: [ssh]}
+    - {role: users, tags: [users]}
+    - {role: storage, tags: [storage]}
+    - {role: tachyon_worker, tags: [swarm]}
+    - {role: docker_engine, tags: [docker]}
+    - {role: devtools, tags: [devtools]}
+    - {role: firewall, tags: [firewall]}
+    - {role: monitoring_agent, tags: [monitoring]}
+    - {role: bench, tags: [bench]}
+
+- name: Build cache server
+  hosts: cache_servers
+  become: true
+  roles:
+    - {role: build_cache, tags: [cache]}
+
+- name: Build cache clients
+  hosts: build_servers
+  become: true
+  roles:
+    - {role: sccache_client, tags: [cache]}
+
+- name: Swarm orchestrator
+  hosts: build_servers:&swarm_orchestrator
+  become: true
+  roles:
+    - {role: tachyon_host, tags: [swarm]}
+
+- name: Prometheus on the hub learns about the build hosts
+  hosts: monitoring_hub
+  become: true
+  tasks:
+    - name: Scrape config and alert rules
+      ansible.builtin.include_role:
+        name: prometheus_monitoring
+        tasks_from: scrape
+      tags: [monitoring, hub]

@@ -1,0 +1,88 @@
+---
+- name: rustup
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal \
+      --default-toolchain {{ rust_stable }} -c {{ rust_components | join(' -c ') }} -t {{ rust_targets | join(' -t ') }}
+  args:
+    executable: /bin/bash
+    creates: "{{ devtools_home }}/.cargo/bin/rustup"
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Installed toolchains
+  ansible.builtin.command: "{{ devtools_home }}/.cargo/bin/rustup toolchain list"
+  register: devtools_toolchains
+  changed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+
+# rustup prints e.g. "nightly-2026-08-07-x86_64-unknown-linux-gnu"; match on the prefix.
+- name: Extra toolchains (every channel the repos' rust-toolchain.toml files name)
+  ansible.builtin.command: >-
+    {{ devtools_home }}/.cargo/bin/rustup toolchain install {{ item }} --profile minimal
+    -c {{ rust_components | join(' -c ') }} -c rust-src -t {{ rust_targets | join(' -t ') }}
+  loop: "{{ [rust_stable] + rust_extra_toolchains }}"
+  when: devtools_toolchains.stdout_lines | select('match', '^' ~ (item | regex_escape) ~ '-x86_64') | list | length == 0
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: leptos-lints nightly (rustc-dev, llvm-tools)
+  ansible.builtin.command: >-
+    {{ devtools_home }}/.cargo/bin/rustup toolchain install {{ rust_leptos_lints_nightly }} --profile minimal
+    -c rustc-dev -c llvm-tools-preview
+  when: devtools_toolchains.stdout_lines | select('match', '^' ~ (rust_leptos_lints_nightly | regex_escape)) | list | length == 0
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Default toolchain
+  ansible.builtin.command: "{{ devtools_home }}/.cargo/bin/rustup default {{ rust_stable }}"
+  register: devtools_default
+  changed_when: "'unchanged' not in devtools_default.stdout + devtools_default.stderr"
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: cargo-binstall
+  ansible.builtin.shell: |
+    set -o pipefail
+    curl -L --proto '=https' --tlsv1.2 -sSf \
+      https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+  args:
+    executable: /bin/bash
+    creates: "{{ devtools_home }}/.cargo/bin/cargo-binstall"
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    CARGO_HOME: "{{ devtools_home }}/.cargo"
+
+- name: Installed cargo tools
+  ansible.builtin.command: "{{ devtools_home }}/.cargo/bin/cargo install --list"
+  register: devtools_cargo_list
+  changed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Cargo tools (prebuilt via binstall)
+  ansible.builtin.command: >-
+    {{ devtools_home }}/.cargo/bin/cargo binstall --no-confirm --locked
+    {{ item.key }}{{ ('@' ~ item.value) if item.value else '' }}
+  loop: "{{ cargo_tools | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} {{ item.value or 'latest' }}"
+  when: >-
+    (item.value and (item.key ~ ' v' ~ item.value ~ ':') not in devtools_cargo_list.stdout)
+    or (not item.value and (item.key ~ ' v') not in devtools_cargo_list.stdout)
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    PATH: "{{ devtools_home }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
+
+- name: Cargo tools that must build from source (dylint)
+  ansible.builtin.command: >-
+    {{ devtools_home }}/.cargo/bin/cargo install --locked --version {{ item.value }} {{ item.key }}
+  loop: "{{ cargo_source_tools | dict2items }}"
+  when: (item.key ~ ' v' ~ item.value ~ ':') not in devtools_cargo_list.stdout
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    PATH: "{{ devtools_home }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"

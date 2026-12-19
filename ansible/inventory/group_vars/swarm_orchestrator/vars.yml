@@ -1,0 +1,13 @@
+---
+# The one host that runs tachyon-swarm and tachyon-credd.
+tachyon_repo_url: https://github.com/deathbreakfast/tachyon.git
+tachyon_ref: feat/swarm-0.2            # switch to main once 0.2 merges
+tachyon_checkout: "/home/{{ admin_user }}/unified-field/L4-composers/tachyon"
+tachyon_srv_root: /srv/tachyon
+# Units are installed either way. They start only when this is true, so the laptop's swarm
+# and this one never run at the same time. Flip it during the cutover (walkthrough step 11).
+tachyon_swarm_enabled: false
+tachyon_worker_rebuild_timer: true
+swarm_api_port: 8737
+# Machines allowed to reach the swarm page/API (your laptop/desktop). LAN-only either way.
+swarm_clients: [192.168.1.210]
