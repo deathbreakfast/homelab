@@ -44,7 +44,7 @@
     # skill and rule trees are hashed before and after to tell whether it changed anything.
     - name: Skills and rules from uf-agent-kit (sync.py)
       ansible.builtin.shell: |
-        set -o pipefail
+        set -eo pipefail
         h() { find ~/.claude/skills ~/.claude/rules -type f -print0 2>/dev/null | sort -z | xargs -0 -r sha1sum | sha1sum; }
         before=$(h)
         python3 sync.py >/dev/null
