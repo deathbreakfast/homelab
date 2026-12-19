@@ -10,4 +10,4 @@ tachyon_swarm_enabled: false
 tachyon_worker_rebuild_timer: true
 swarm_api_port: 8737
 # Machines allowed to reach the swarm page/API (your laptop/desktop). LAN-only either way.
-swarm_clients: []                       # e.g. [192.168.1.41]
+swarm_clients: [192.168.1.210]
