@@ -82,11 +82,14 @@
         mode: "0644"
     - name: Chromium for the user
       ansible.builtin.shell: |
+        set -e
         . "$HOME/.nvm/nvm.sh"; nvm use {{ node_default }} >/dev/null
         npx -y playwright@{{ playwright_version }} install chromium
+        touch "$HOME/.cache/ms-playwright/.homelab-playwright-{{ playwright_version }}"
       args:
         executable: /bin/bash
-        creates: "{{ devtools_home }}/.cache/ms-playwright"
+        # Per version, so bumping playwright_version installs the new Chromium.
+        creates: "{{ devtools_home }}/.cache/ms-playwright/.homelab-playwright-{{ playwright_version }}"
       environment:
         PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: "{{ 'ubuntu24.04-x64' if ansible_distribution_major_version | int > 24 else '' }}"
       become: true

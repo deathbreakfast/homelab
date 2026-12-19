@@ -15,16 +15,9 @@
     label: "{{ item.path }}"
   register: dual_boot_parts
 
-- name: Mount points
-  ansible.builtin.file:
-    path: "{{ item.item.path }}"
-    state: directory
-    mode: "0755"
-  loop: "{{ dual_boot_parts.results }}"
-  loop_control:
-    label: "{{ item.item.path }}"
-  when: item.stat.exists
-
+# No separate mount-point task: ansible.posix.mount creates a missing mount point. Once a
+# drive is mounted, its path is the drive's root, so setting a mode there fails on a
+# read-only drive (C:) and rewrites the root's permissions on the others.
 - name: Mount the Windows drives
   ansible.posix.mount:
     src: "PARTUUID={{ item.item.partuuid }}"
