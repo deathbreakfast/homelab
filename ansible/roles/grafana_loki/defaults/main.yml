@@ -6,7 +6,7 @@ loki_enabled: true
 loki_port: 3100
 loki_data_dir: "/opt/loki/data"
 loki_config_dir: "/opt/loki/config"
-loki_retention_period: "744h"  # 31 days
+loki_retention_period: "720h"  # 30 days: the compactor deletes older chunks
 loki_max_cache_fresh_period: "10m"
 loki_ingester_max_chunk_age: "1h"
 loki_ingester_chunk_idle_period: "30m"

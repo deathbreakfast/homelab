@@ -38,7 +38,7 @@ vars:
   loki_enabled: true
   promtail_enabled: true
   grafana_enabled: true
-  loki_retention_period: "744h"  # 31 days
+  loki_retention_period: "720h"  # 30 days
   grafana_admin_password: "your-secure-password"
 ```
 
