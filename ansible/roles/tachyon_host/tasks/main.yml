@@ -60,6 +60,38 @@
   become_user: "{{ admin_user }}"
   tags: [swarm]
 
+# On a workstation the workspace role runs first, and its laptop-setup clones tachyon on
+# its default branch. The clone above then leaves that checkout alone, so move it to
+# tachyon_ref (a branch) here. laptop-setup never switches an existing checkout, so the
+# two don't fight. A checkout with uncommitted changes is never touched.
+- name: Tachyon checkout's branch and uncommitted changes
+  ansible.builtin.shell: |  # noqa: command-instead-of-module (the git module can't report these)
+    git -C "{{ tachyon_checkout }}" rev-parse --abbrev-ref HEAD
+    git -C "{{ tachyon_checkout }}" status --porcelain
+  register: tachyon_git_state
+  changed_when: false
+  when: tachyon_gh.rc == 0
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: A checkout on another branch must be clean before it's switched
+  ansible.builtin.assert:
+    that: tachyon_git_state.stdout_lines | length == 1
+    fail_msg: >-
+      {{ tachyon_checkout }} is on {{ tachyon_git_state.stdout_lines[0] }}, not {{ tachyon_ref }},
+      and has uncommitted changes. Commit or stash them, then rerun: the swarm runs from {{ tachyon_ref }}.
+  when: tachyon_gh.rc == 0 and tachyon_git_state.stdout_lines[0] != tachyon_ref
+  tags: [swarm]
+
+- name: Switch the checkout to {{ tachyon_ref }}
+  ansible.builtin.command: git -C "{{ tachyon_checkout }}" switch "{{ tachyon_ref }}"  # noqa: command-instead-of-module (git module with update: true would also pull)
+  when: tachyon_gh.rc == 0 and tachyon_git_state.stdout_lines[0] != tachyon_ref
+  changed_when: true
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
 - name: Not logged in to GitHub yet
   ansible.builtin.debug:
     msg: "Skipped the tachyon checkout: run `gh auth login` on {{ inventory_hostname }} (walkthrough step 6), then `make site LIMIT={{ inventory_hostname }}` again."
@@ -183,8 +215,15 @@
 - name: Swarm status
   ansible.builtin.debug:
     msg:
-      - "checkout: {{ 'yes' if tachyon_have_checkout.stat.exists else 'NO (gh auth login first)' }}"
-      - "worker image: {{ 'present' if tachyon_image.rc == 0 else 'building in the background, see: journalctl --user -u tachyon-worker-firstbuild -f' }}"
+      - >-
+        checkout: {{ 'yes, on ' ~ tachyon_ref if tachyon_have_checkout.stat.exists
+          else ('NO (gh auth login first)' if tachyon_gh.rc != 0
+          else 'NO: ' ~ tachyon_checkout ~ ' has no host/systemd/tachyon-swarm.service; is it on ' ~ tachyon_ref ~ '?') }}
+      - >-
+        worker image: {{ 'present' if tachyon_image.rc == 0
+          else ('building in the background, see: journalctl --user -u tachyon-worker-firstbuild -f'
+                if tachyon_build_image and tachyon_have_checkout.stat.exists
+          else 'NOT built (needs the checkout above' ~ ('' if tachyon_build_image else ', and tachyon_build_image is off') ~ ')') }}
       - "sealed secrets: {{ tachyon_creds.matched }} of 7"
       - "swarm enabled: {{ tachyon_swarm_enabled }}"
   tags: [swarm]
