@@ -3,6 +3,7 @@
   ansible.builtin.shell: systemctl --version | awk 'NR==1{print $2}'
   register: tachyon_systemd
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   tags: [swarm]
 
 - name: credd needs systemd {{ tachyon_min_systemd }}+ (Ubuntu 26.04 has it, 24.04 doesn't)
@@ -16,6 +17,7 @@
   ansible.builtin.command: systemd-creds has-tpm2
   register: tachyon_tpm
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   failed_when: false
   tags: [swarm]
 
@@ -36,6 +38,7 @@
   ansible.builtin.command: gh auth status
   register: tachyon_gh
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   failed_when: false
   become: true
   become_user: "{{ admin_user }}"
@@ -70,6 +73,7 @@
     git -C "{{ tachyon_checkout }}" status --porcelain
   register: tachyon_git_state
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   when: tachyon_gh.rc == 0
   become: true
   become_user: "{{ admin_user }}"
@@ -127,6 +131,55 @@
     mode: "0755"
   tags: [swarm]
 
+- name: Is the FamBam checkout here (for uf)?
+  ansible.builtin.stat:
+    path: "{{ tachyon_uf_source }}/fambam-cli/Cargo.toml"
+  register: tachyon_uf_src
+  tags: [swarm]
+
+# Built once; to update uf later, rerun this with `cargo install --path fambam-cli --locked --force` by hand.
+- name: uf, the FamBam CLI the swarm calls for Magnon (a cargo build, a few minutes the first time)
+  ansible.builtin.command:
+    cmd: cargo install --path fambam-cli --locked
+    chdir: "{{ tachyon_uf_source }}"
+    creates: "/home/{{ admin_user }}/.cargo/bin/uf"
+  environment:
+    PATH: "/home/{{ admin_user }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
+  when: tachyon_uf_src.stat.exists
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: No FamBam checkout, so no uf
+  ansible.builtin.debug:
+    msg: "{{ tachyon_uf_source }} isn't there, so uf isn't installed and the swarm can't reach Magnon. Run laptop-setup's repos step, then this again."
+  when: not tachyon_uf_src.stat.exists
+  tags: [swarm]
+
+# The unit comes from the checkout unchanged; a systemd user unit gets the system PATH, without ~/.cargo/bin (uf)
+# or ~/.local/bin (tachyon-ci, uf-ws).
+- name: Swarm unit drop-in dir
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/.config/systemd/user/tachyon-swarm.service.d"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  tags: [swarm]
+
+- name: Swarm unit PATH with the user's own tools
+  ansible.builtin.copy:
+    dest: "/home/{{ admin_user }}/.config/systemd/user/tachyon-swarm.service.d/path.conf"
+    content: |
+      # Managed by Ansible (tachyon_host).
+      [Service]
+      Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0644"
+  register: tachyon_swarm_dropin
+  tags: [swarm]
+
 - name: Sealed-secret dir
   ansible.builtin.file:
     path: "/home/{{ admin_user }}/.config/tachyon/credd"
@@ -147,6 +200,7 @@
   ansible.builtin.command: "id -u {{ admin_user }}"
   register: tachyon_uid
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   tags: [swarm]
 
 - name: tachyon-worker image present?
@@ -155,6 +209,7 @@
     DOCKER_HOST: "unix:///run/user/{{ tachyon_uid.stdout }}/docker.sock"
   register: tachyon_image
   changed_when: false
+  check_mode: false  # read-only, so --check sees real answers
   failed_when: false
   become: true
   become_user: "{{ admin_user }}"
@@ -198,6 +253,19 @@
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ tachyon_uid.stdout }}"
   when: tachyon_have_checkout.stat.exists and (not tachyon_swarm_enabled or tachyon_creds.matched >= 7)
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [swarm]
+
+- name: Restart the swarm when its PATH changed (state started alone wouldn't)
+  ansible.builtin.systemd_service:
+    name: tachyon-swarm.service
+    scope: user
+    daemon_reload: true
+    state: restarted
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ tachyon_uid.stdout }}"
+  when: tachyon_swarm_enabled and tachyon_swarm_dropin.changed and tachyon_creds.matched >= 7
   become: true
   become_user: "{{ admin_user }}"
   tags: [swarm]
