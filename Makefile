@@ -5,7 +5,7 @@
 #   make bootstrap HOST=forge-01       first contact with a fresh Ubuntu install (asks the password once)
 #   make check LIMIT=forge-01          dry run with diffs, changes nothing
 #   make site [LIMIT=forge-01]         apply everything (Pis, build servers, workstations)
-#   make control-nodes / build-servers / workstations / pis
+#   make control-nodes / build-servers / workstations / pis   (LIMIT=host, TAGS=claude,... to run some roles)
 #   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
 #   make setup-guide                   publish docs/setup to rpi4b-01 (http://192.168.1.51:8095/)
@@ -30,7 +30,7 @@ export PYTHONWARNINGS := ignore
 export ANSIBLE_CONFIG := $(CURDIR)/ansible/ansible.cfg
 VENV := $(CURDIR)/.venv/bin
 PB := cd ansible && $(VENV)/ansible-playbook
-lim = $(if $(LIMIT),--limit $(LIMIT),)
+lim = $(if $(LIMIT),--limit $(LIMIT),)$(if $(TAGS), --tags $(TAGS),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
 .PHONY: setup-guide setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \

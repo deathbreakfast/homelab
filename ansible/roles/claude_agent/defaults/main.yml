@@ -1,0 +1,16 @@
+---
+# What Claude Code needs for Unified Field work on a machine you sit at (the laptop, the
+# desktop): the skills and rules from uf-agent-kit, and the `fambam` MCP server (Magnon,
+# Spectra, Phonon tools) served by tachyon-mcp with a uf profile's token.
+claude_agent_home: "/home/{{ admin_user }}"
+claude_agent_kit_repo: https://github.com/deathbreakfast/uf-agent-kit.git
+claude_agent_kit_dir: "{{ claude_agent_home }}/unified-field/uf-agent-kit"
+claude_agent_sync_skills: true
+# Built from GitHub (private repos, fetched with gh's login), not from local checkouts.
+claude_agent_uf_git: https://github.com/deathbreakfast/fambam-rockland-uf
+claude_agent_tachyon_git: https://github.com/deathbreakfast/tachyon
+# The uf profile the MCP server uses. Its token is never handled here: log in yourself
+# with `uf login` (the role prints the commands when the profile is missing).
+claude_agent_profile: fambam-nightly-agent
+claude_agent_site_url: https://nightly.fambam-rockland.com
+claude_agent_mcp_name: fambam

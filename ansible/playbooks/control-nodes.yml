@@ -1,6 +1,7 @@
 ---
 # Control nodes (the Ubuntu laptop): base setup, SSH, firewall, monitoring and the
-# homelab checkout with its Ansible venv. No dev toolchain.
+# homelab checkout with its Ansible venv, and Claude Code's skills and fambam MCP server
+# (claude_agent; it needs Rust, which the laptop has from rustup, not from Ansible).
 - name: Control nodes
   hosts: control_nodes
   become: true
@@ -10,6 +11,7 @@
     - {role: firewall, tags: [firewall]}
     - {role: monitoring_agent, tags: [monitoring]}
     - {role: control_node, tags: [control]}
+    - {role: claude_agent, tags: [claude]}
 
 - name: Prometheus on the hub learns about the control nodes
   hosts: monitoring_hub

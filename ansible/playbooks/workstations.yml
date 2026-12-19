@@ -14,6 +14,7 @@
     - {role: firewall, tags: [firewall]}
     - {role: monitoring_agent, tags: [monitoring]}
     - {role: uf_workspace, tags: [workspace]}
+    - {role: claude_agent, tags: [claude]}
     - {role: sccache_client, tags: [cache]}
     - {role: dual_boot, tags: [dual_boot]}
   vars:
