@@ -101,7 +101,7 @@
 
 <div class="card" id="settings">
   <div class="inputs">
-    <div data-tabs="laptop desktop server"><label for="laptopip">Laptop IP</label><input id="laptopip" value="192.168.1.42"></div>
+    <div data-tabs="laptop desktop server"><label for="laptopip">Laptop IP</label><input id="laptopip" value="192.168.1.210"></div>
     <div data-tabs="laptop desktop"><label for="laptophost">Laptop name (its hostname)</label><input id="laptophost" value="laptop"></div>
     <div data-tabs="laptop"><label for="laptopuser">Laptop user</label><input id="laptopuser" value="seanorourke"></div>
     <div data-tabs="desktop server"><label for="deskip">Desktop IP</label><input id="deskip" value="192.168.1.41"></div>
@@ -140,7 +140,7 @@ lsb_release -d; hostname; whoami; ip -4 -br addr show scope global</pre></div>
       <li>Put the output of <code>hostname</code> in "Laptop name". Ansible names machines by their inventory name and sets the hostname to match, so use the laptop's real name to keep it.</li>
       <li>Put <code>whoami</code> in "Laptop user" and the address in "Laptop IP".</li>
     </ul>
-    <p>Give it a fixed address in OPNsense (192.168.0.1): Services → DHCPv4 → LAN → Static mappings → <b>+</b>, the laptop's MAC (from <code>ip link</code>) → <code data-v="laptopip">192.168.1.42</code>. Use the Wi-Fi MAC if it lives on Wi-Fi. Reconnect so it picks the address up.</p>
+    <p>Give it a fixed address in OPNsense (192.168.0.1): Services → DHCPv4 → LAN → Static mappings → <b>+</b>, the laptop's MAC (from <code>ip link</code>) → <code data-v="laptopip">192.168.1.210</code>. Use the Wi-Fi MAC if it lives on Wi-Fi. Reconnect so it picks the address up.</p>
   </div>
 </section>
 
@@ -372,14 +372,22 @@ ls -A ~/wsl-home</pre></div>
     <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon
 age -d /mnt/k/wsl-backup/swarm-secrets.tar.age | tar -xO ./claude-token | host/credd/seal-secret claude-token
 age -d /mnt/k/wsl-backup/swarm-secrets.tar.age | tar -xO ./git-read-pat | host/credd/seal-secret git-read-pat</pre></div>
-    <p>If <code>claude-token</code> has expired (it lasts a year), make a new one with <code>claude setup-token</code> and seal that instead. The other five are new. Each command reads one value: paste it, press Enter, then Ctrl-D:</p>
+    <p>If <code>claude-token</code> has expired (it lasts a year), make a new one with <code>claude setup-token</code> and seal that instead.</p>
+    <p>The other five are new. <b>Run these one box at a time.</b> A <code>seal-secret</code> that waits for a value takes everything pasted after it as that value, so a whole block pasted at once seals the following commands as a secret. If that happens, press Ctrl-C (not Ctrl-D): nothing is written until the value ends. Each prints <code>sealed &lt;name&gt; (TPM2 and host key)</code>. Where a box says to paste, paste the value (it doesn't show) and press Enter.</p>
+    <p><code>github-app-pem</code>: the <code>uf-agent</code> GitHub App's private key. On <a href="https://github.com/settings/apps/uf-agent">github.com/settings/apps/uf-agent</a>, open <b>Credentials</b> in the left sidebar (not the General tab), then <b>Key pairs</b> &rarr; <b>New key</b>. In the desktop's browser it lands in <code>~/Downloads</code>; this seals it and deletes the file:</p>
     <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon
-host/credd/seal-secret github-app-pem &lt; ~/app.pem   # the swarm's GitHub App key (download one from the App's settings, then delete the file)
-host/credd/seal-secret github-app-id         # the App's numeric id
-host/credd/seal-secret fork-pat              # a PAT that can push to your forks
-host/credd/seal-secret magnon-token          # Magnon agent profile token
-host/credd/seal-secret upstream-gh-token     # your own gh token: gh auth token
-ls ~/.config/tachyon/credd/                  # 7 .cred files</pre></div>
+host/credd/seal-secret github-app-pem &lt; ~/Downloads/*.private-key.pem &amp;&amp; rm ~/Downloads/*.private-key.pem</pre></div>
+    <p><code>github-app-id</code>: the <b>App ID</b> at the top of the same App's General tab. Paste it:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>read -rs v &amp;&amp; printf %s "$v" | host/credd/seal-secret github-app-id; unset v</pre></div>
+    <p><code>fork-pat</code>: a fine-grained token at <a href="https://github.com/settings/personal-access-tokens">github.com/settings/personal-access-tokens</a>. Resource owner: the forks' owner. Repository access: <b>All repositories</b> (picking forks one by one hits GitHub's limit). Permissions: <b>Contents: Read and write</b>. Paste it:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>read -rs v &amp;&amp; printf %s "$v" | host/credd/seal-secret fork-pat; unset v</pre></div>
+    <p><code>magnon-token</code>: a token for the agent's service user. On <a href="https://nightly.fambam-rockland.com/user/service-users">nightly.fambam-rockland.com/user/service-users</a>, open <b>@seans-mcp</b> &rarr; <b>New token</b>, keep <b>Change Magnon projects and tasks</b> ticked, choose 90 days, and copy it (it's shown once). Paste it:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>read -rs v &amp;&amp; printf %s "$v" | host/credd/seal-secret magnon-token; unset v</pre></div>
+    <p><code>upstream-gh-token</code>: your own <code>gh</code> login, piped straight in:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>gh auth token | host/credd/seal-secret upstream-gh-token</pre></div>
+    <p>Check all seven are there, then try each against its service. The check prints who each one is and when it expires, never a value:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>ls ~/.config/tachyon/credd/   # 7 .cred files</pre></div>
+    <div class="cmd" data-where="on the laptop"><pre>ssh {{deskhost}} 'bash -s' &lt; ~/homelab/scripts/credd-check.sh   # ends with == 0 failed</pre></div>
     <p>Then delete the backup file: <code>rm /mnt/k/wsl-backup/swarm-secrets.tar.age</code>.</p>
   </div>
 </section>
@@ -393,23 +401,32 @@ ls ~/.config/tachyon/credd/                  # 7 .cred files</pre></div>
 cp /mnt/k/wsl-backup/swarm-final.toml ~/unified-field/L4-composers/tachyon/poc-py/swarm.toml
 mkdir -p ~/.local/state/tachyon
 cd ~/unified-field/L4-composers/tachyon/poc-py && python3 -m tachyon_swarm migrate-db /tmp/old-swarm.db ~/.local/state/tachyon/swarm.db</pre></div>
-    <p><b>b.</b> Edit <code>swarm.toml</code> for its new home: set these near the top (replace existing lines), and replace the whole <code>[[boxes]]</code> list with the desktop's own box. Remove the AWS boxes and the old WSL box.</p>
-    <div class="cmd" data-where="swarm.toml"><pre>host = "{{deskip}}"
-api_url = "http://{{deskip}}:8737"
-write_clients = ["{{laptopip}}"]
-credd_orchestrator_socket = "/run/user/1000/tachyon-credd/orchestrator.sock"
-
-[[boxes]]
-name = "{{deskhost}}"
-kind = "docker"
-hourly_usd = 0
-build_slots = 1</pre></div>
+    <p><b>b.</b> Point <code>swarm.toml</code> at its new home. This sets <code>host</code> and <code>write_clients</code> and adds <code>api_url</code> and <code>credd_orchestrator_socket</code> (paste it as a command; these are settings, not shell lines):</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon/poc-py
+sed -i -e 's/^host = .*/host = "{{deskip}}"/' -e 's/^write_clients = .*/write_clients = ["{{laptopip}}"]/' -e '/^write_clients = /a api_url = "http://{{deskip}}:8737"' -e '/^write_clients = /a credd_orchestrator_socket = "/run/user/1000/tachyon-credd/orchestrator.sock"' swarm.toml
+grep -n -E '^(host|write_clients|api_url|credd_orchestrator_socket) =' swarm.toml   # four lines, once each</pre></div>
+    <p>Then name the box. <code>swarm.toml</code>'s <code>[[boxes]]</code> only seed a new database, so editing them does nothing here: the list came over in <code>swarm.db</code>, and <code>migrate-db</code> left one box in it (it printed <code>boxes now: &hellip;</code>). That box is WSL's local Docker box on this same PC, so rename it before the swarm first starts:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>python3 - &lt;&lt;'EOF'
+import os, sqlite3
+new = "{{deskhost}}"
+d = sqlite3.connect(os.path.expanduser("~/.local/state/tachyon/swarm.db"))
+old = [r[0] for r in d.execute("select name from boxes where position is not null")]
+assert len(old) == 1, f"expected one box, found {old}"
+if old[0] != new:
+    d.execute("update boxes set name=? where name=?", (new, old[0]))
+    for t in ("box_samples", "box_states", "box_hardware"):
+        d.execute(f"update {t} set box=? where box=?", (new, old[0]))
+    d.commit()
+print([r[0] for r in d.execute("select name from boxes where position is not null")])
+EOF</pre></div>
     <div class="note">Check the uid in the socket path with <code>id -u</code>. It is 1000 for the first user the installer makes.</div>
     <p><b>c.</b> Turn the services on through Ansible, so they stay on after every future run:</p>
     <div class="cmd" data-where="on the laptop"><pre>cd ~/homelab && sed -i 's/^tachyon_swarm_enabled: .*/tachyon_swarm_enabled: true/' ansible/inventory/host_vars/{{deskhost}}.yml
 git commit -am "Swarm runs on {{deskhost}}" && git push
 make workstations LIMIT={{deskhost}}
 make swarm ACTION=status</pre></div>
+    <p>The run also builds <code>uf</code> (the FamBam CLI the swarm uses for Magnon) and restarts the swarm. It should log in with the sealed <code>magnon-token</code>:</p>
+    <div class="cmd" data-where="on the laptop"><pre>ssh {{deskhost}} 'journalctl --user -u tachyon-swarm --since "-10min" --no-pager -o cat | grep "Magnon token"'</pre></div>
     <p><b>d.</b> Open the swarm page: <a data-href="http://{{deskip}}:8737" href="#">http://<span data-v="deskip">192.168.1.41</span>:8737</a> (or <a href="http://localhost:8737">localhost:8737</a> on the desktop itself).</p>
     <p><b>e.</b> Nightly backup of <code>swarm.db</code> to the encrypted Google Drive remote the Pi uses (copies the Pi's rclone config without printing it):</p>
     <div class="cmd" data-where="on the laptop"><pre>ssh -i ~/.ssh/homelab_key pi@192.168.1.51 sudo cat /etc/rclone/rclone.conf \

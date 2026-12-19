@@ -2,7 +2,7 @@
 # make backup-swarm: install a nightly online copy of swarm.db and ~/.config/tachyon
 # (host token, credd box list; NOT the sealed .cred files, which only unseal on this machine)
 # to the rclone remote the Pis already back up to. Needs rclone configured on the
-# orchestrator: walkthrough step 12 copies the Pi's rclone.conf.
+# orchestrator: the setup guide's step 7e copies the Pi's rclone.conf.
 - name: Swarm backup
   hosts: swarm_orchestrator
   become: true
@@ -12,7 +12,7 @@
   tasks:
     - name: rclone
       ansible.builtin.apt:
-        name: [rclone, sqlite3]
+        name: [rclone, sqlite3, zstd]
     - name: Backup script
       ansible.builtin.copy:
         dest: /usr/local/bin/swarm-backup
@@ -55,4 +55,4 @@
       failed_when: false
     - name: Note
       ansible.builtin.debug:
-        msg: "{{ 'rclone remote ready' if (remote.split(':')[0] ~ ':') in rc.stdout else 'rclone has no ' ~ remote.split(':')[0] ~ ' remote yet: see walkthrough step 12' }}"
+        msg: "{{ 'rclone remote ready' if (remote.split(':')[0] ~ ':') in rc.stdout else 'rclone has no ' ~ remote.split(':')[0] ~ ' remote yet: see the setup guide, step 7e' }}"
