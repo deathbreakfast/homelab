@@ -401,9 +401,9 @@ host/credd/seal-secret github-app-pem &lt; ~/Downloads/*.private-key.pem &amp;&a
 cp /mnt/k/wsl-backup/swarm-final.toml ~/unified-field/L4-composers/tachyon/poc-py/swarm.toml
 mkdir -p ~/.local/state/tachyon
 cd ~/unified-field/L4-composers/tachyon/poc-py && python3 -m tachyon_swarm migrate-db /tmp/old-swarm.db ~/.local/state/tachyon/swarm.db</pre></div>
-    <p><b>b.</b> Point <code>swarm.toml</code> at its new home. This sets <code>host</code> and <code>write_clients</code> and adds <code>api_url</code> and <code>credd_orchestrator_socket</code> (paste it as a command; these are settings, not shell lines):</p>
+    <p><b>b.</b> Point <code>swarm.toml</code> at its new home. This makes the swarm listen on every address (<code>0.0.0.0</code>: localhost for the health check, the LAN for the laptop, which the firewall limits to the laptop's IP), sets <code>write_clients</code>, and adds <code>api_url</code> and <code>credd_orchestrator_socket</code> (paste it as a command; these are settings, not shell lines):</p>
     <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>cd ~/unified-field/L4-composers/tachyon/poc-py
-sed -i -e 's/^host = .*/host = "{{deskip}}"/' -e 's/^write_clients = .*/write_clients = ["{{laptopip}}"]/' -e '/^write_clients = /a api_url = "http://{{deskip}}:8737"' -e '/^write_clients = /a credd_orchestrator_socket = "/run/user/1000/tachyon-credd/orchestrator.sock"' swarm.toml
+sed -i -e 's/^host = .*/host = "0.0.0.0"/' -e 's/^write_clients = .*/write_clients = ["{{laptopip}}"]/' -e '/^write_clients = /a api_url = "http://{{deskip}}:8737"' -e '/^write_clients = /a credd_orchestrator_socket = "/run/user/1000/tachyon-credd/orchestrator.sock"' swarm.toml
 grep -n -E '^(host|write_clients|api_url|credd_orchestrator_socket) =' swarm.toml   # four lines, once each</pre></div>
     <p>Then name the box. <code>swarm.toml</code>'s <code>[[boxes]]</code> only seed a new database, so editing them does nothing here: the list came over in <code>swarm.db</code>, and <code>migrate-db</code> left one box in it (it printed <code>boxes now: &hellip;</code>). That box is WSL's local Docker box on this same PC, so rename it before the swarm first starts:</p>
     <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>python3 - &lt;&lt;'EOF'
@@ -428,11 +428,7 @@ make swarm ACTION=status</pre></div>
     <p>The run also builds <code>uf</code> (the FamBam CLI the swarm uses for Magnon) and restarts the swarm. It should log in with the sealed <code>magnon-token</code>:</p>
     <div class="cmd" data-where="on the laptop"><pre>ssh {{deskhost}} 'journalctl --user -u tachyon-swarm --since "-10min" --no-pager -o cat | grep "Magnon token"'</pre></div>
     <p><b>d.</b> Open the swarm page: <a data-href="http://{{deskip}}:8737" href="#">http://<span data-v="deskip">192.168.1.41</span>:8737</a> (or <a href="http://localhost:8737">localhost:8737</a> on the desktop itself).</p>
-    <p><b>e.</b> Nightly backup of <code>swarm.db</code> to the encrypted Google Drive remote the Pi uses (copies the Pi's rclone config without printing it):</p>
-    <div class="cmd" data-where="on the laptop"><pre>ssh -i ~/.ssh/homelab_key pi@192.168.1.51 sudo cat /etc/rclone/rclone.conf \
-  | ssh {{deskhost}} 'mkdir -p ~/.config/rclone && umask 077 && cat > ~/.config/rclone/rclone.conf'
-cd ~/homelab && make backup-swarm
-ssh {{deskhost}} swarm-backup     # one run now to prove it works</pre></div>
+    <p><b>e.</b> The nightly backup of <code>swarm.db</code> waits for the NAS: step 9.</p>
   </div>
 </section>
 
@@ -444,6 +440,23 @@ ssh {{deskhost}} swarm-backup     # one run now to prove it works</pre></div>
 make facts LIMIT={{deskhost}}</pre></div>
     <p>Green looks like: Ubuntu 26.04 with systemd 256+, TPM2 present, linger on, rootless Docker, the worker image, every tool with a version, <code>tachyon-credd</code> and <code>tachyon-swarm</code> active, and the swarm API answering.</p>
     <p>Want to run Ansible from the desktop too? Copy the secrets archive over (<code>cp /mnt/k/wsl-backup/homelab-secrets-*.tgz ~/</code>), clone <code>~/homelab</code>, unpack, and run <code>make setup</code>. Either machine can be the control node; keep one copy of the truth by pushing every change.</p>
+  </div>
+</section>
+
+<section class="step card" id="d8" data-title="Back up the swarm (after the NAS)">
+  <h2><span class="num">9</span>Back up the swarm (after the NAS)<label class="check"><input type="checkbox">done</label></h2>
+  <div class="when">Once the NAS is online. Until then the only copy of <code>swarm.db</code> is on the desktop's NVMe, plus the cutover snapshot at <code>K:\wsl-backup\swarm-final.db</code>. WSL had no swarm backup either.</div>
+  <div class="body">
+    <p>Google Drive isn't the target: the account's 15 GB is nearly full with Gmail and Photos, and the Pi's paperless backups already use it.</p>
+    <p><b>a.</b> Give the desktop an rclone remote named <code>nas</code> that reaches the NAS (SFTP or SMB, whichever the NAS offers). <code>rclone config</code> asks for the type, address and login:</p>
+    <div class="cmd" data-where="on the desktop (Ubuntu)"><pre>rclone config            # n, name it nas, then follow the prompts
+rclone lsd nas:          # lists the NAS's top folders</pre></div>
+    <p><b>b.</b> Point the swarm backup at it and install the nightly timer (04:15, keeps 14 days, deletes older copies outright):</p>
+    <div class="cmd" data-where="on the laptop"><pre>cd ~/homelab && echo 'swarm_backup_remote: "nas:swarm-backup"' &gt;&gt; ansible/inventory/host_vars/{{deskhost}}.yml
+git commit -am "Swarm backups go to the NAS" &amp;&amp; git push
+make backup-swarm</pre></div>
+    <p><b>c.</b> One run now to prove it works. It ends with <code>backed up to nas:swarm-backup/&lt;date-time&gt;</code>:</p>
+    <div class="cmd" data-where="on the laptop"><pre>ssh {{deskhost}} swarm-backup</pre></div>
   </div>
 </section>
 

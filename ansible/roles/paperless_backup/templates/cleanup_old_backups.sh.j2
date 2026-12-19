@@ -212,7 +212,9 @@ tail -n "+$((RETENTION_COUNT + 1))" "$SORTED_BACKUPS" | while read -r backup_nam
     CLOUD_PATH="${RCLONE_REMOTE}:${RCLONE_BACKUP_PATH}/${backup_name}"
     if rclone lsf "$CLOUD_PATH" &>/dev/null; then
         log "  Deleting from cloud storage: $CLOUD_PATH"
-        if rclone purge "$CLOUD_PATH" 2>&1 | tee -a "$LOG_FILE"; then
+        # Deleted outright: on Google Drive a plain purge only moves files to the trash, which still counts
+        # against the quota (that's how the trash grew to 3.3 GB and filled the account by Dec 2026).
+        if rclone purge --drive-use-trash=false "$CLOUD_PATH" 2>&1 | tee -a "$LOG_FILE"; then
             log "  ✓ Cloud deletion successful"
         else
             log "  ✗ WARNING: Failed to delete from cloud storage"
