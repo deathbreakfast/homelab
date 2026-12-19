@@ -1,6 +1,6 @@
 ---
-# The Ubuntu 26.04 laptop: Ansible control node. Rename this file (and the entry in
-# hosts.yml) to the laptop's real hostname, or base will rename the laptop to "laptop".
+# "The laptop" (its nickname): the Ubuntu 26.04 Ansible control node. This name is its
+# real hostname. Keep them equal: the base role renames a machine to its inventory name.
 ansible_host: 192.168.1.210
 hardware_notes: "Ubuntu laptop, control node"
 admin_user: sean-o-rourke

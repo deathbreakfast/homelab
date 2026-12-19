@@ -1,5 +1,5 @@
 ---
-# This PC once it dual-boots Ubuntu 26.04 Desktop: a full dev machine, and the swarm's
+# The desktop once it dual-boots Ubuntu 26.04 Desktop: a full dev machine, and the swarm's
 # orchestrator with one build slot until the build server is online.
 ansible_host: 192.168.1.41
 tachyon_build_slots: 1
