@@ -1,15 +1,45 @@
 ---
-- name: AppArmor lets rootlesskit create a user namespace
+# Ubuntu 24.04+ restricts unprivileged user namespaces, and rootlesskit needs one.
+# Newer Ubuntu ships its own profile for it (/etc/apparmor.d/rootlesskit). A second
+# profile for the same binary makes the kernel apply neither ("conflicting profile
+# attachments"), and rootlesskit fails with "fork/exec /proc/self/exe: permission
+# denied". So add ours only where Ubuntu has none, and take it out where Ubuntu has one.
+- name: Does Ubuntu ship an AppArmor profile for rootlesskit?
+  ansible.builtin.stat:
+    path: /etc/apparmor.d/rootlesskit
+  register: docker_apparmor_distro
+
+- name: Our own rootlesskit profile, where Ubuntu has none
   ansible.builtin.template:
     src: rootlesskit.apparmor.j2
     dest: /etc/apparmor.d/usr.bin.rootlesskit
     mode: "0644"
   register: docker_apparmor
+  when: not docker_apparmor_distro.stat.exists
 
-- name: Load the AppArmor profile
+- name: Load our profile
   ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/usr.bin.rootlesskit
   when: docker_apparmor is changed
   changed_when: true
+
+- name: Is our profile left over from an earlier run?
+  ansible.builtin.stat:
+    path: /etc/apparmor.d/usr.bin.rootlesskit
+  register: docker_apparmor_ours
+  when: docker_apparmor_distro.stat.exists
+
+- name: Unload our duplicate profile (Ubuntu's own one covers rootlesskit)
+  ansible.builtin.command: apparmor_parser -R /etc/apparmor.d/usr.bin.rootlesskit
+  register: docker_apparmor_unload
+  changed_when: docker_apparmor_unload.rc == 0
+  failed_when: docker_apparmor_unload.rc != 0 and "doesn't exist" not in docker_apparmor_unload.stderr
+  when: docker_apparmor_distro.stat.exists and docker_apparmor_ours.stat.exists
+
+- name: Remove our duplicate profile file
+  ansible.builtin.file:
+    path: /etc/apparmor.d/usr.bin.rootlesskit
+    state: absent
+  when: docker_apparmor_distro.stat.exists
 
 - name: Admin uid
   ansible.builtin.command: "id -u {{ admin_user }}"
