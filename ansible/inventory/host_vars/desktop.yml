@@ -5,7 +5,7 @@ ansible_host: 192.168.1.41
 tachyon_build_slots: 1
 # Swarm units start only when this is true (desktop tab, step D6). Set it back to false
 # when the swarm moves to the build server.
-tachyon_swarm_enabled: false
+tachyon_swarm_enabled: true
 # No LAN cache server yet: sccache uses a local disk cache.
 sccache_mode: local
 # Killer E3100G 2.5 GbE (the wired port; OPNsense reserves the address for this MAC).
