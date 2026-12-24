@@ -1,25 +1,19 @@
 ---
-- name: Checkout is on {{ harrowtide_branch }}
+- name: Deploy-only copy at origin/{{ harrowtide_branch }}
   delegate_to: localhost
   become: false
   run_once: true
-  ansible.builtin.command: git branch --show-current
-  args:
-    chdir: "{{ harrowtide_repo }}"
-  register: harrowtide_current_branch
-  changed_when: false
-  failed_when: harrowtide_current_branch.stdout != harrowtide_branch
+  ansible.builtin.git:
+    repo: "{{ harrowtide_repo_url }}"
+    dest: "{{ harrowtide_build_dir }}"
+    version: "{{ harrowtide_branch }}"
+    force: true
+  register: harrowtide_source
 
-- name: Pull the latest {{ harrowtide_branch }}
-  delegate_to: localhost
-  become: false
+- name: Source commit being deployed
+  ansible.builtin.debug:
+    msg: "{{ harrowtide_repo_url }} {{ harrowtide_branch }} {{ harrowtide_source.after }}"
   run_once: true
-  when: harrowtide_pull
-  ansible.builtin.command: "git pull --ff-only origin {{ harrowtide_branch }}"
-  args:
-    chdir: "{{ harrowtide_repo }}"
-  register: harrowtide_git_pull
-  changed_when: "'Already up to date' not in harrowtide_git_pull.stdout"
 
 - name: Checks pass in the harrowtide repo
   delegate_to: localhost
@@ -28,7 +22,7 @@
   when: harrowtide_checks
   ansible.builtin.command: "python3 {{ item }}"
   args:
-    chdir: "{{ harrowtide_repo }}"
+    chdir: "{{ harrowtide_build_dir }}"
   loop:
     - scripts/compendium.py --check
     - scripts/continuity.py check
@@ -40,7 +34,7 @@
   run_once: true
   ansible.builtin.command: "python3 scripts/editions.py build {{ harrowtide_edition }}"
   args:
-    chdir: "{{ harrowtide_repo }}"
+    chdir: "{{ harrowtide_build_dir }}"
   environment:
     PATH: "{{ harrowtide_build_path }}"
   changed_when: false
@@ -55,7 +49,7 @@
 
 - name: Publish the built book
   ansible.posix.synchronize:
-    src: "{{ harrowtide_repo }}/book/{{ harrowtide_edition }}/"
+    src: "{{ harrowtide_build_dir }}/book/{{ harrowtide_edition }}/"
     dest: "{{ harrowtide_root }}/"
     delete: true
     archive: false

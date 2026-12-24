@@ -9,7 +9,7 @@
 #   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
 #   make setup-guide                   publish docs/setup to rpi4b-01 (http://192.168.1.51:8095/)
-#   make harrowtide                    pull ~/harrowtide main, check, build, publish to rpi4b-01 (http://harrowtide.com/)
+#   make harrowtide                    build origin/main of harrowtide (not ~/harrowtide), publish to rpi4b-01 (http://harrowtide.com/)
 #   make health [LIMIT=...]            doctor table per machine
 #   make facts  [LIMIT=...]            hardware report + supported build slots -> docs/hosts/
 #   make update [LIMIT=...] [NOREBOOT=1]   apt upgrades, drain + reboot when needed

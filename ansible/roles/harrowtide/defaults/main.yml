@@ -1,14 +1,16 @@
 ---
-# Harrowtide (the mdBook in ~/harrowtide) built on the control node and served as static
-# files by nginx on rpi4b-01 at http://harrowtide.com/. LAN only: point harrowtide.com at
-# the Pi with an OPNsense Unbound host override.
-harrowtide_repo: "{{ lookup('env', 'HOME') }}/harrowtide"
+# Harrowtide (github.com/deathbreakfast/harrowtide) built on the control node and served as
+# static files by nginx on rpi4b-01 at http://harrowtide.com/. LAN only: point harrowtide.com
+# at the Pi with an OPNsense Unbound host override.
+harrowtide_repo_url: https://github.com/deathbreakfast/harrowtide.git
+# Only this branch is ever deployed. The role builds it in its own copy and never touches
+# ~/harrowtide, so whatever branch you are working on there stays as it is.
+harrowtide_branch: main
+# Deploy-only copy on the control node. The role resets it to origin each run, so don't
+# edit it.
+harrowtide_build_dir: "{{ lookup('env', 'HOME') }}/.cache/harrowtide-deploy"
 # One of novels, reader, reference, author, continuity (see the repo's README).
 harrowtide_edition: author
-# Fast-forward the checkout from origin before building. The deploy refuses any branch but
-# this one, so a PR branch checked out for review never goes live by accident.
-harrowtide_pull: true
-harrowtide_branch: main
 # Run the repo's compendium and continuity checks before building; a failure stops the deploy.
 harrowtide_checks: true
 harrowtide_domains:
