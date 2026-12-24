@@ -1,0 +1,5 @@
+---
+- name: Reload nginx for harrowtide
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded

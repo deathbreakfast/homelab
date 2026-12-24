@@ -9,6 +9,7 @@
 #   make build-servers-early LIMIT=forge-01,monitoring_hub   everything except data drives, Docker, cache, swarm
 #   make storage HOST=forge-01 FORMAT=1    format BLANK data drives (refuses any drive with data)
 #   make setup-guide                   publish docs/setup to rpi4b-01 (http://192.168.1.51:8095/)
+#   make harrowtide                    pull ~/harrowtide main, check, build, publish to rpi4b-01 (http://harrowtide.com/)
 #   make health [LIMIT=...]            doctor table per machine
 #   make facts  [LIMIT=...]            hardware report + supported build slots -> docs/hosts/
 #   make update [LIMIT=...] [NOREBOOT=1]   apt upgrades, drain + reboot when needed
@@ -33,7 +34,7 @@ PB := cd ansible && $(VENV)/ansible-playbook
 lim = $(if $(LIMIT),--limit $(LIMIT),)$(if $(TAGS), --tags $(TAGS),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
-.PHONY: setup-guide setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
+.PHONY: setup-guide harrowtide setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
         cleanup repo-sync toolchain swarm cache postgres backup-swarm power bench lint graph
 
 setup:
@@ -51,6 +52,9 @@ site:
 
 setup-guide:
 	$(PB) playbooks/pis.yml --tags setup_guide
+
+harrowtide:
+	$(PB) playbooks/harrowtide.yml $(lim)
 
 control-nodes:
 	$(PB) playbooks/control-nodes.yml $(lim)

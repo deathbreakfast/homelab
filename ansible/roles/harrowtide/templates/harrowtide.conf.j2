@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+# Harrowtide ({{ harrowtide_edition }} edition), static mdBook output.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ harrowtide_domains | join(' ') }};
+
+    root {{ harrowtide_root }};
+    index index.html;
+
+    access_log {{ nginx_access_log | default('/var/log/nginx/access.log') }} main;
+    error_log {{ nginx_error_log | default('/var/log/nginx/error.log') }} warn;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # mdBook fingerprints nothing, so keep caching short.
+    location ~* \.(css|js|woff2?|svg|png|jpg|ico)$ {
+        expires 1h;
+    }
+
+    error_page 404 /404.html;
+}

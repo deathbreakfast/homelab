@@ -1,0 +1,87 @@
+---
+- name: Checkout is on {{ harrowtide_branch }}
+  delegate_to: localhost
+  become: false
+  run_once: true
+  ansible.builtin.command: git branch --show-current
+  args:
+    chdir: "{{ harrowtide_repo }}"
+  register: harrowtide_current_branch
+  changed_when: false
+  failed_when: harrowtide_current_branch.stdout != harrowtide_branch
+
+- name: Pull the latest {{ harrowtide_branch }}
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: harrowtide_pull
+  ansible.builtin.command: "git pull --ff-only origin {{ harrowtide_branch }}"
+  args:
+    chdir: "{{ harrowtide_repo }}"
+  register: harrowtide_git_pull
+  changed_when: "'Already up to date' not in harrowtide_git_pull.stdout"
+
+- name: Checks pass in the harrowtide repo
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: harrowtide_checks
+  ansible.builtin.command: "python3 {{ item }}"
+  args:
+    chdir: "{{ harrowtide_repo }}"
+  loop:
+    - scripts/compendium.py --check
+    - scripts/continuity.py check
+  changed_when: false
+
+- name: Build the {{ harrowtide_edition }} edition on the control node
+  delegate_to: localhost
+  become: false
+  run_once: true
+  ansible.builtin.command: "python3 scripts/editions.py build {{ harrowtide_edition }}"
+  args:
+    chdir: "{{ harrowtide_repo }}"
+  environment:
+    PATH: "{{ harrowtide_build_path }}"
+  changed_when: false
+
+- name: Site directory
+  ansible.builtin.file:
+    path: "{{ harrowtide_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Publish the built book
+  ansible.posix.synchronize:
+    src: "{{ harrowtide_repo }}/book/{{ harrowtide_edition }}/"
+    dest: "{{ harrowtide_root }}/"
+    delete: true
+    archive: false
+    recursive: true
+    checksum: true
+    rsync_opts:
+      - "--chmod=D755,F644"
+
+- name: Site config
+  ansible.builtin.template:
+    src: harrowtide.conf.j2
+    dest: /etc/nginx/sites-available/harrowtide.conf
+    mode: "0644"
+  notify: Reload nginx for harrowtide
+
+- name: Site enabled
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/harrowtide.conf
+    dest: /etc/nginx/sites-enabled/harrowtide.conf
+    state: link
+  notify: Reload nginx for harrowtide
+
+- name: nginx config is valid
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Where it is
+  ansible.builtin.debug:
+    msg: "http://{{ harrowtide_domains | first }}/ (once DNS points it at {{ ansible_host }})"

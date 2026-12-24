@@ -1,0 +1,19 @@
+---
+# Harrowtide (the mdBook in ~/harrowtide) built on the control node and served as static
+# files by nginx on rpi4b-01 at http://harrowtide.com/. LAN only: point harrowtide.com at
+# the Pi with an OPNsense Unbound host override.
+harrowtide_repo: "{{ lookup('env', 'HOME') }}/harrowtide"
+# One of novels, reader, reference, author, continuity (see the repo's README).
+harrowtide_edition: author
+# Fast-forward the checkout from origin before building. The deploy refuses any branch but
+# this one, so a PR branch checked out for review never goes live by accident.
+harrowtide_pull: true
+harrowtide_branch: main
+# Run the repo's compendium and continuity checks before building; a failure stops the deploy.
+harrowtide_checks: true
+harrowtide_domains:
+  - harrowtide.com
+  - www.harrowtide.com
+harrowtide_root: /var/www/harrowtide
+# mdbook lives in ~/.local/bin on the laptop.
+harrowtide_build_path: "{{ lookup('env', 'HOME') }}/.local/bin:{{ lookup('env', 'HOME') }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"

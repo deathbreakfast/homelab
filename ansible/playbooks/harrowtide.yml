@@ -1,0 +1,7 @@
+---
+# Build Harrowtide from ~/harrowtide on the laptop and serve it from the Pi (make harrowtide).
+- name: Harrowtide book
+  hosts: harrowtide_hosts
+  become: true
+  roles:
+    - {role: harrowtide, tags: [harrowtide]}
