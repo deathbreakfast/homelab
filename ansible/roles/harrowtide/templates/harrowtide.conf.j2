@@ -1,12 +1,11 @@
 # {{ ansible_managed }}
 # Harrowtide ({{ harrowtide_edition }} edition), static mdBook output.
-# Its own port answers for any name or the bare IP; port 80 only for harrowtide_domains.
+# Only on its own port, for any name or the bare IP. Port 80 belongs to the apps page,
+# which proxies harrowtide.home.com here.
 server {
     listen {{ harrowtide_port }} default_server;
     listen [::]:{{ harrowtide_port }} default_server;
-    listen 80;
-    listen [::]:80;
-    server_name {{ harrowtide_domains | join(' ') }};
+    server_name _;
 
     root {{ harrowtide_root }};
     index index.html;

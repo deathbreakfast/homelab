@@ -1,7 +1,7 @@
 ---
 # Harrowtide (github.com/deathbreakfast/harrowtide) built on the control node and served as
-# static files by nginx on rpi4b-01 at http://harrowtide.com/. LAN only: point harrowtide.com
-# at the Pi with an OPNsense Unbound host override.
+# static files by nginx on rpi4b-01 at http://192.168.1.51:8096/. LAN only; the apps page
+# (nginx_reverse_proxy) lists it as http://harrowtide.home.com/.
 harrowtide_repo_url: https://github.com/deathbreakfast/harrowtide.git
 # Only this branch is ever deployed. The role builds it in its own copy and never touches
 # ~/harrowtide, so whatever branch you are working on there stays as it is.
@@ -15,11 +15,6 @@ harrowtide_edition: author
 harrowtide_checks: true
 # The book's own port on the Pi: http://192.168.1.51:8096/. Next to the setup guide's 8095.
 harrowtide_port: 8096
-# Names that also reach it on port 80, beside the home.com apps (nginx picks by name).
-# A bare name like harrowtide.com can only mean port 80, so these need it.
-harrowtide_domains:
-  - harrowtide.com
-  - www.harrowtide.com
 harrowtide_root: /var/www/harrowtide
 # mdbook lives in ~/.local/bin on the laptop.
 harrowtide_build_path: "{{ lookup('env', 'HOME') }}/.local/bin:{{ lookup('env', 'HOME') }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
