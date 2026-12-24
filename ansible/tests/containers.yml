@@ -1,0 +1,10 @@
+---
+# Throwaway Ubuntu containers for `make test` (connection: docker). Not real machines.
+all:
+  children:
+    linux_x86:
+      children:
+        build_servers:
+          hosts:
+            ct-2604: {ansible_connection: community.docker.docker, ansible_host: homelab-test-2604, ansible_user: root}
+            ct-2404: {ansible_connection: community.docker.docker, ansible_host: homelab-test-2404, ansible_user: root}

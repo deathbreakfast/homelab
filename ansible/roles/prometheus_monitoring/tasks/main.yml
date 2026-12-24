@@ -46,6 +46,15 @@
     mode: '0644'
   when: prometheus_enabled
 
+- name: Create Prometheus alert rules (build hosts)
+  template:
+    src: alert_rules.yml.j2
+    dest: "{{ prometheus_config_dir }}/alert_rules.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  when: prometheus_enabled
+
 - name: Create Alertmanager configuration
   template:
     src: alertmanager.yml.j2

@@ -1,0 +1,37 @@
+---
+# The Raspberry Pis. Each service now runs only on the group that hosts it (the old
+# site.yml put paperless on every Pi and the Prometheus/Grafana stack on every host).
+- name: Common configuration on the Pis
+  hosts: raspberry_pis
+  become: true
+  roles:
+    - common
+    - raspberry_pi
+    - docker
+
+- name: Logging and monitoring hub
+  hosts: monitoring_hub
+  become: true
+  roles:
+    - grafana_loki
+    - prometheus_monitoring
+
+- name: Paperless and its backups
+  hosts: paperless_hosts
+  become: true
+  roles:
+    - rclone
+    - paperless_ngx
+    - paperless_backup
+
+- name: Configure nginx reverse proxy on rpi4b-01
+  hosts: rpi4b-01
+  become: true
+  roles:
+    - nginx_reverse_proxy
+
+- name: Setup guide with shared progress (make setup-guide)
+  hosts: monitoring_hub
+  become: true
+  roles:
+    - {role: setup_guide, tags: [setup_guide]}

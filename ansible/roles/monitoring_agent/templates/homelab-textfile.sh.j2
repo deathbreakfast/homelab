@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Managed by Ansible (monitoring_agent). Writes NVMe wear and swarm metrics for node_exporter.
+set -u
+out={{ monitoring_textfile_dir }}/homelab.prom
+tmp=$(mktemp "$out.XXXX")
+{
+  echo "# HELP homelab_nvme_percentage_used NVMe rated endurance used, percent"
+  echo "# TYPE homelab_nvme_percentage_used gauge"
+  for d in /dev/nvme[0-9]; do
+    [ -e "$d" ] || continue
+    j=$(nvme smart-log -o json "$d" 2>/dev/null) || continue
+    n=$(basename "$d")
+    echo "homelab_nvme_percentage_used{device=\"$n\"} $(jq -r '.percent_used // .percentage_used // 0' <<<"$j")"
+    # data_units_written counts 512,000-byte units
+    echo "homelab_nvme_bytes_written_total{device=\"$n\"} $(jq -r '(.data_units_written // 0) * 512000' <<<"$j")"
+    echo "homelab_nvme_critical_warning{device=\"$n\"} $(jq -r '.critical_warning // 0 | if type=="object" then .value // 0 else . end' <<<"$j")"
+    echo "homelab_nvme_temperature_celsius{device=\"$n\"} $(jq -r '((.temperature // 273) - 273)' <<<"$j")"
+  done
+{% if inventory_hostname in (groups['build_servers'] | default([])) + (groups['swarm_workers'] | default([])) + (groups['swarm_orchestrator'] | default([])) %}
+  uid=$(id -u {{ admin_user }})
+  export DOCKER_HOST=unix:///run/user/$uid/docker.sock
+  echo "homelab_swarm_containers $(docker ps -q --filter name=tachyon 2>/dev/null | wc -l)"
+  echo "homelab_swarm_enabled {{ 1 if (tachyon_swarm_enabled | default(false)) and inventory_hostname in groups['swarm_orchestrator'] | default([]) else 0 }}"
+  if sudo -u {{ admin_user }} XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-active -q tachyon-swarm 2>/dev/null; then a=1; else a=0; fi
+  echo "homelab_swarm_service_active $a"
+  echo "homelab_build_slots {{ tachyon_build_slots | default(0) }}"
+{% endif %}
+} > "$tmp" && chmod 644 "$tmp" && mv "$tmp" "$out"

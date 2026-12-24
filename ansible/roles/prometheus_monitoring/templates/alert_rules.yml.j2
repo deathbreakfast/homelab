@@ -1,0 +1,49 @@
+# Managed by Ansible (prometheus_monitoring role). Alerts for the build hosts.
+groups:
+  - name: build-hosts
+    rules:
+      - alert: BuildHostDown
+        expr: up{job="build-hosts", role="build_server"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }} is not answering"
+      - alert: SwarmDiskLow
+        expr: node_filesystem_avail_bytes{job="build-hosts", mountpoint="/srv/tachyon"} < 80e9
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: under 80 GB free on /srv/tachyon (the swarm starts pruning; at 60 GB it stops taking jobs)"
+      - alert: RootDiskLow
+        expr: node_filesystem_avail_bytes{job="build-hosts", mountpoint="/"} / node_filesystem_size_bytes{job="build-hosts", mountpoint="/"} < 0.10
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: boot drive under 10% free"
+      - alert: NvmeWear
+        expr: homelab_nvme_percentage_used > 80
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.device {{ '}}' }}: {{ '{{' }} $value {{ '}}' }}% of rated endurance used"
+      - alert: NvmeCriticalWarning
+        expr: homelab_nvme_critical_warning > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.device {{ '}}' }} reports a critical warning"
+      - alert: OomKills
+        expr: increase(node_vmstat_oom_kill{job="build-hosts"}[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: the kernel killed a process for memory (a build slot is oversized)"
+      - alert: CpuHot
+        expr: max by (instance) (node_hwmon_temp_celsius{job="build-hosts"}) > 90
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: a sensor reads {{ '{{' }} $value {{ '}}' }} °C"
+      - alert: SwarmServiceDown
+        expr: homelab_swarm_service_active == 0 and homelab_swarm_enabled == 1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: tachyon-swarm is enabled but not running"

@@ -1,0 +1,8 @@
+---
+# The dual-boot Linux desktop: a full dev machine.
+devtools_playwright: true
+devtools_desktop_apps: true            # VS Code, a terminal font, etc.
+uf_workspace_enabled: true             # clone ~/unified-field with tools/workspace/laptop-setup
+sccache_mode: s3
+storage_data_disks: []
+docker_data_root: /var/lib/docker

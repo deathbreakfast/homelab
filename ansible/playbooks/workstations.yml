@@ -1,0 +1,43 @@
+---
+# The dual-boot Linux desktop: the same base and toolchain as a build server, plus
+# Playwright, VS Code and the ~/unified-field workspace. Until the build server is
+# online it is also the swarm orchestrator (inventory group swarm_orchestrator).
+- name: Workstations
+  hosts: workstations
+  become: true
+  roles:
+    - {role: base, tags: [base]}
+    - {role: ssh_hardening, tags: [ssh]}
+    - {role: users, tags: [users]}
+    - {role: docker_engine, tags: [docker]}
+    - {role: devtools, tags: [devtools]}
+    - {role: firewall, tags: [firewall]}
+    - {role: monitoring_agent, tags: [monitoring]}
+    - {role: uf_workspace, tags: [workspace]}
+    - {role: claude_agent, tags: [claude]}
+    - {role: sccache_client, tags: [cache]}
+    - {role: dual_boot, tags: [dual_boot]}
+  vars:
+    base_auto_reboot: false
+
+- name: Workstations that are also swarm boxes
+  hosts: workstations:&swarm_workers
+  become: true
+  roles:
+    - {role: tachyon_worker, tags: [swarm]}
+
+- name: Workstation that runs the swarm (interim, until the build server)
+  hosts: workstations:&swarm_orchestrator
+  become: true
+  roles:
+    - {role: tachyon_host, tags: [swarm]}
+
+- name: Prometheus on the hub learns about the workstations
+  hosts: monitoring_hub
+  become: true
+  tasks:
+    - name: Scrape config and alert rules
+      ansible.builtin.include_role:
+        name: prometheus_monitoring
+        tasks_from: scrape
+      tags: [monitoring, hub]

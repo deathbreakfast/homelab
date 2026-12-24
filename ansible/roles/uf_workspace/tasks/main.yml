@@ -1,0 +1,54 @@
+---
+# Clones ~/unified-field the same way a new laptop does: tools/workspace/laptop-setup
+# (GETTING-STARTED.md). Every step is safe to rerun; dirty repos are reported, never touched.
+- name: Is gh logged in?
+  ansible.builtin.command: gh auth status
+  register: uf_ws_gh
+  changed_when: false
+  failed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [workspace]
+
+- name: Needs a GitHub login first
+  ansible.builtin.debug:
+    msg: "Skipped: run `gh auth login && gh auth setup-git` on {{ inventory_hostname }}, then rerun."
+  when: uf_ws_gh.rc != 0
+  tags: [workspace]
+
+- name: Workspace
+  when: uf_ws_gh.rc == 0
+  tags: [workspace]
+  block:
+    - name: Bootstrap clone of the workspace root files
+      ansible.builtin.git:
+        repo: "{{ uf_workspace_repo }}"
+        dest: "{{ uf_workspace_bootstrap }}"
+        version: main
+        update: true
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: laptop-setup {{ uf_workspace_steps | join(' ') }}
+      ansible.builtin.shell: |
+        set -o pipefail
+        source /etc/profile.d/61-uf-build.sh 2>/dev/null || true
+        "{{ uf_workspace_bootstrap }}/tools/workspace/laptop-setup" {{ uf_workspace_steps | join(' ') }} 2>&1 | tail -40
+      args:
+        executable: /bin/bash
+      register: uf_ws_setup
+      changed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: laptop-setup doctor
+      ansible.builtin.command: "/home/{{ admin_user }}/unified-field/tools/workspace/laptop-setup doctor"
+      register: uf_ws_doctor
+      changed_when: false
+      failed_when: false
+      become: true
+      become_user: "{{ admin_user }}"
+
+    - name: Result
+      ansible.builtin.debug:
+        msg: "{{ uf_ws_setup.stdout_lines[-15:] + ['--- doctor ---'] + uf_ws_doctor.stdout_lines }}"

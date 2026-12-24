@@ -1,0 +1,37 @@
+---
+# First contact with a fresh Ubuntu install. Runs once, with the installer password
+# (make bootstrap asks for it). Afterwards every playbook uses the homelab ssh key.
+- name: Check the admin user exists (create it in the Ubuntu installer)
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ admin_user }}"
+
+- name: Trust the homelab ssh key
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ lookup('ansible.builtin.file', admin_ssh_pubkey_file) }}"
+    state: present
+
+- name: Trust the GitHub account's ssh keys too
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "https://github.com/{{ admin_github_user }}.keys"
+    state: present
+  when: bootstrap_import_github_keys | bool
+
+- name: Passwordless sudo for the admin user (Ansible runs unattended)
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ admin_user }}"
+    content: "{{ admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Set the hostname to the inventory name
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Python 3 present for Ansible
+  ansible.builtin.apt:
+    name: [python3, python3-apt]
+    state: present
+    update_cache: true

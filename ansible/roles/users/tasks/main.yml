@@ -1,0 +1,42 @@
+---
+# The admin user is also the swarm user and the person who builds by hand.
+- name: Admin user groups and shell
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: "{{ users_extra_groups }}"
+    append: true
+    shell: "{{ users_shell }}"
+  tags: [users]
+
+- name: Subordinate uid/gid ranges (rootless Docker needs them)
+  ansible.builtin.lineinfile:
+    path: "/etc/{{ item }}"
+    regexp: "^{{ admin_user }}:"
+    line: "{{ admin_user }}:100000:65536"
+    create: true
+    mode: "0644"
+  loop: [subuid, subgid]
+  tags: [users]
+
+- name: Lingering on, so user services (swarm, credd, rootless Docker) run without a login
+  ansible.builtin.command: "loginctl enable-linger {{ admin_user }}"
+  args:
+    creates: "/var/lib/systemd/linger/{{ admin_user }}"
+  when: ansible_service_mgr == "systemd"
+  tags: [users]
+
+- name: Home directories the swarm expects
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - unified-field
+    - .config/systemd/user
+    - .local/bin
+    - .local/state/tachyon
+    - .local/share/tachyon
+    - .cache
+  tags: [users]

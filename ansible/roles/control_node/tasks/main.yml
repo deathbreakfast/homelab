@@ -1,0 +1,36 @@
+---
+# A machine you run Ansible from: the homelab checkout and its .venv.
+# The secrets (vault password, vault files, homelab SSH key) are never in git;
+# copy them over yourself (walkthrough, laptop tab).
+- name: Packages the control node needs
+  ansible.builtin.apt:
+    name: [git, make, rsync, sshpass, python3-venv, python3-pip, openssh-client]
+    state: present
+  tags: [control]
+
+- name: Homelab checkout (left alone if it exists, so local work is never overwritten)
+  ansible.builtin.git:
+    repo: "{{ control_node_repo_url }}"
+    dest: "{{ control_node_repo_dir }}"
+    version: "{{ control_node_repo_ref }}"
+    update: false
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [control]
+
+- name: Ansible venv and collections (scripts/setup-control-node.sh)
+  ansible.builtin.command: ./scripts/setup-control-node.sh
+  args:
+    chdir: "{{ control_node_repo_dir }}"
+  register: control_node_setup
+  changed_when: false
+  failed_when: control_node_setup.rc not in [0, 3]   # 3 = secrets not copied over yet
+  become: true
+  become_user: "{{ admin_user }}"
+  tags: [control]
+
+- name: Control node status
+  ansible.builtin.debug:
+    msg: "{{ 'Ready: secrets are in place.' if control_node_setup.rc == 0 else
+             'Ansible is installed; the secrets are missing (vault password, vault files or ~/.ssh/homelab_key). Copy them over, then rerun make setup there.' }}"
+  tags: [control]

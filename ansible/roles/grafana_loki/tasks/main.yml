@@ -1,26 +1,21 @@
 ---
+# Only these folders, never recursive: Loki keeps every chunk as its own file in one flat chunks/
+# folder, and a recursive owner/mode pass over it took hours on the Pi and starved it (Dec 2026).
+# 0775, as the folders already are; the old recursive task set 0775 after this one set 0755, so
+# every run flipped them back and forth.
 - name: Create Loki directories
   file:
     path: "{{ item }}"
     state: directory
     owner: "{{ ansible_user }}"
     group: "{{ ansible_user }}"
-    mode: '0755'
+    mode: '0775'
   loop:
     - "{{ loki_data_dir }}"
     - "{{ loki_config_dir }}"
     - "{{ loki_data_dir }}/chunks"
     - "{{ loki_data_dir }}/rules"
     - "{{ loki_data_dir }}/compactor"
-  when: loki_enabled
-
-- name: Set Loki data directory permissions
-  file:
-    path: "{{ loki_data_dir }}"
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
-    mode: '0775'
-    recurse: yes
   when: loki_enabled
 
 - name: Set /opt directory permissions for pi user

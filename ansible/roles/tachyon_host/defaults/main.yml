@@ -1,0 +1,17 @@
+---
+tachyon_repo_url: https://github.com/deathbreakfast/tachyon.git
+tachyon_ref: feat/swarm-0.2
+tachyon_checkout: "/home/{{ admin_user }}/unified-field/L4-composers/tachyon"
+tachyon_swarm_enabled: false
+tachyon_worker_rebuild_timer: true
+tachyon_build_image: true
+swarm_api_port: 8737
+swarm_clients: []
+tachyon_min_systemd: 256
+# The swarm reaches Magnon through `uf`, the FamBam CLI, built from this checkout (laptop-setup's repos step clones it).
+tachyon_uf_source: "/home/{{ admin_user }}/unified-field/L5-hosts/fambam-rockland-uf"
+tachyon_units:
+  - {src: host/credd/tachyon-credd.service, name: tachyon-credd.service}
+  - {src: host/systemd/tachyon-swarm.service, name: tachyon-swarm.service}
+  - {src: image/tachyon-worker-rebuild.service, name: tachyon-worker-rebuild.service}
+  - {src: image/tachyon-worker-rebuild.timer, name: tachyon-worker-rebuild.timer}

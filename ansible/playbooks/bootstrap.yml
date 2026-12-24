@@ -1,0 +1,26 @@
+---
+# First contact with a freshly installed Ubuntu machine. Run once per machine:
+#   make bootstrap HOST=forge-01        (asks for the password you set in the installer)
+# After this, Ansible logs in with ~/.ssh/homelab_key and needs no password.
+- name: Bootstrap
+  hosts: "{{ target | default('none') }}"
+  gather_facts: true
+  become: true
+  vars:
+    ansible_ssh_private_key_file: ""
+  pre_tasks:
+    - name: A target is required
+      ansible.builtin.assert:
+        that: target is defined
+        fail_msg: "Use: make bootstrap HOST=<name from hosts.yml>"
+  roles:
+    - bootstrap
+  post_tasks:
+    - name: Key login works now
+      ansible.builtin.command: "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i {{ admin_ssh_pubkey_file | regex_replace('\\.pub$', '') }} {{ admin_user }}@{{ ansible_host }} true"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Next
+      ansible.builtin.debug:
+        msg: "Bootstrapped {{ inventory_hostname }}. Next: make check LIMIT={{ inventory_hostname }}, then make site LIMIT={{ inventory_hostname }}"

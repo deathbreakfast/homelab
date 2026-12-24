@@ -156,3 +156,14 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: blackbox-exporter:9115
+
+  # Ubuntu x86 build hosts and workstations (inventory group linux_x86). node_exporter
+  # carries the textfile metrics too: NVMe wear, swarm disk and container counts.
+  - job_name: 'build-hosts'
+    static_configs:
+{% for h in groups['linux_x86'] | default([]) %}
+      - targets: ['{{ hostvars[h].ansible_host }}:{{ node_exporter_port | default(9100) }}']
+        labels:
+          instance: '{{ h }}'
+          role: '{{ "build_server" if h in groups["build_servers"] | default([]) else ("laptop" if h in groups["control_nodes"] | default([]) else "workstation") }}'
+{% endfor %}

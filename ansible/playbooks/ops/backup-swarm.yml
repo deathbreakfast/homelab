@@ -1,0 +1,58 @@
+---
+# make backup-swarm: install a nightly online copy of swarm.db and ~/.config/tachyon
+# (host token, credd box list; NOT the sealed .cred files, which only unseal on this machine)
+# to the rclone remote the Pis already back up to. Needs an rclone remote on the
+# orchestrator: the setup guide's step 9 sets one up on the NAS (swarm_backup_remote).
+- name: Swarm backup
+  hosts: swarm_orchestrator
+  become: true
+  vars:
+    remote: "{{ swarm_backup_remote | default('gdrive-crypt:swarm-backup') }}"
+    keep_days: "{{ swarm_backup_keep_days | default(14) }}"
+  tasks:
+    - name: rclone
+      ansible.builtin.apt:
+        name: [rclone, sqlite3, zstd]
+    - name: Backup script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/swarm-backup
+        mode: "0755"
+        content: |
+          #!/usr/bin/env bash
+          # Managed by Ansible (ops/backup-swarm.yml)
+          set -euo pipefail
+          t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+          s=$(date +%Y%m%d-%H%M)
+          sqlite3 ~/.local/state/tachyon/swarm.db ".backup '$t/swarm.db'"
+          tar -C ~ --exclude='*.cred' -czf "$t/config-tachyon.tgz" .config/tachyon
+          zstd -q -19 "$t/swarm.db" -o "$t/swarm.db.zst"
+          rclone copy "$t/swarm.db.zst" "{{ remote }}/$s/"
+          rclone copy "$t/config-tachyon.tgz" "{{ remote }}/$s/"
+          rclone delete --drive-use-trash=false --min-age {{ keep_days }}d "{{ remote }}" && rclone rmdirs --leave-root "{{ remote }}"
+          echo "backed up to {{ remote }}/$s"
+    - name: Nightly user timer
+      ansible.builtin.copy:
+        dest: "/home/{{ admin_user }}/.config/systemd/user/{{ item.n }}"
+        owner: "{{ admin_user }}"
+        mode: "0644"
+        content: "{{ item.c }}"
+      loop:
+        - n: swarm-backup.service
+          c: "[Unit]\nDescription=Back up swarm.db\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/swarm-backup\n"
+        - n: swarm-backup.timer
+          c: "[Unit]\nDescription=Nightly swarm.db backup\n[Timer]\nOnCalendar=*-*-* 04:15\nPersistent=true\n[Install]\nWantedBy=timers.target\n"
+    - name: Timer on
+      ansible.builtin.shell: XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user daemon-reload && XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user enable --now swarm-backup.timer
+      become: true
+      become_user: "{{ admin_user }}"
+      changed_when: false
+    - name: rclone configured?
+      ansible.builtin.command: rclone listremotes
+      become: true
+      become_user: "{{ admin_user }}"
+      register: rc
+      changed_when: false
+      failed_when: false
+    - name: Note
+      ansible.builtin.debug:
+        msg: "{{ 'rclone remote ready' if (remote.split(':')[0] ~ ':') in rc.stdout else 'rclone has no ' ~ remote.split(':')[0] ~ ' remote yet: see the setup guide, step 9' }}"

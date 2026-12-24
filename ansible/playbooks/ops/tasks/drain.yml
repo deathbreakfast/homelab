@@ -1,0 +1,29 @@
+---
+# Included by update/reboot. Stops new swarm work on this host and waits for running jobs.
+# Stopping tachyon-swarm leaves running turn/job containers alone (KillMode=process); the
+# swarm adopts them again when it starts.
+- name: Running swarm containers
+  ansible.builtin.shell: DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker ps -q --filter name=tachyon | wc -l
+  register: drain_n
+  changed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Stop the orchestrator here so nothing new starts
+  ansible.builtin.shell: XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user stop tachyon-swarm
+  when: inventory_hostname in groups['swarm_orchestrator'] | default([])
+  changed_when: true
+  failed_when: false
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Wait for running jobs to finish (up to {{ drain_timeout_min | default(120) }} min; FORCE=1 skips)
+  ansible.builtin.shell: DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker ps -q --filter name=tachyon | wc -l
+  register: drain_wait
+  until: drain_wait.stdout | int == 0
+  retries: "{{ (drain_timeout_min | default(120) | int) * 2 }}"
+  delay: 30
+  changed_when: false
+  when: drain_n.stdout | int > 0 and not (force | default(false) | bool)
+  become: true
+  become_user: "{{ admin_user }}"

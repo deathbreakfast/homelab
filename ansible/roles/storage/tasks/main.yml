@@ -1,0 +1,110 @@
+---
+# Data drives for builds. Never touches a drive that has anything on it.
+- name: No data drives configured, use the root filesystem
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ storage_mounts }}"
+  when: storage_data_disks | length == 0
+  tags: [storage]
+
+- name: Data drive layout
+  when: storage_data_disks | length > 0
+  tags: [storage]
+  block:
+    - name: Tools
+      ansible.builtin.apt:
+        name: [lvm2, e2fsprogs, xfsprogs]
+        state: present
+
+    - name: Does the volume group already exist?
+      ansible.builtin.command: "vgs --noheadings -o vg_name {{ storage_vg }}"
+      register: storage_vg_check
+      changed_when: false
+      failed_when: false
+
+    - name: What is on each drive
+      ansible.builtin.command: "lsblk -bndo NAME,SIZE,FSTYPE,TYPE {{ item }}"
+      loop: "{{ storage_data_disks }}"
+      register: storage_disk_info
+      changed_when: false
+      when: storage_vg_check.rc != 0
+
+    - name: Signatures on each drive (partition tables, filesystems, LVM)
+      ansible.builtin.command: "wipefs --no-act --noheadings {{ item }}"
+      loop: "{{ storage_data_disks }}"
+      register: storage_wipefs
+      changed_when: false
+      when: storage_vg_check.rc != 0
+
+    - name: Refuse unless every drive is blank and formatting was asked for
+      ansible.builtin.assert:
+        that:
+          - storage_allow_format | bool
+          - storage_wipefs.results | map(attribute='stdout') | select('ne', '') | list | length == 0
+        fail_msg: |
+          Not formatting. Drives: {{ storage_disk_info.results | map(attribute='stdout') | list }}
+          Signatures found: {{ storage_wipefs.results | map(attribute='stdout') | select('ne', '') | list }}
+          To format blank drives run: make storage HOST={{ inventory_hostname }} FORMAT=1
+          A drive with data on it is never formatted; wipe it yourself (wipefs -a) if you really mean it.
+      when: storage_vg_check.rc != 0
+
+    - name: Volume group across the data drives
+      community.general.lvg:
+        vg: "{{ storage_vg }}"
+        pvs: "{{ storage_data_disks }}"
+      when: storage_layout == 'lvm'
+
+    - name: Logical volumes
+      community.general.lvol:
+        vg: "{{ storage_vg }}"
+        lv: "{{ item.path | basename }}"
+        size: "{{ item.size }}"
+        shrink: false
+      loop: "{{ storage_mounts }}"
+      when: storage_layout == 'lvm'
+
+    - name: Filesystems (only on new, empty volumes)
+      community.general.filesystem:
+        dev: "/dev/{{ storage_vg }}/{{ item.path | basename }}"
+        fstype: "{{ storage_fs }}"
+        opts: "{{ '-m 0' if storage_fs == 'ext4' else '' }}"
+      loop: "{{ storage_mounts }}"
+      when: storage_layout == 'lvm'
+
+    - name: Single layout, one drive per mount, in order
+      community.general.filesystem:
+        dev: "{{ storage_data_disks[idx] }}"
+        fstype: "{{ storage_fs }}"
+      loop: "{{ storage_mounts }}"
+      loop_control:
+        index_var: idx
+      when: storage_layout == 'single' and idx < storage_data_disks | length
+
+    - name: Mounted at boot, noatime
+      ansible.posix.mount:
+        path: "{{ item.path }}"
+        src: "{{ ('/dev/' ~ storage_vg ~ '/' ~ (item.path | basename)) if storage_layout == 'lvm' else storage_data_disks[idx] }}"
+        fstype: "{{ storage_fs }}"
+        opts: "defaults,noatime,nofail"
+        state: mounted
+      loop: "{{ storage_mounts }}"
+      loop_control:
+        index_var: idx
+
+- name: Swarm directory layout
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0755"
+  loop:
+    - /srv/tachyon
+    - /srv/tachyon/mirrors
+    - /srv/tachyon/cargo
+    - /srv/tachyon/targets
+    - /srv/tachyon/tokens
+    - /srv/cache
+  tags: [storage]

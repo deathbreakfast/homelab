@@ -1,0 +1,12 @@
+---
+# Windows drives to mount on a dual-boot machine, found by GPT partition GUID so they
+# don't depend on disk order. Windows lists them with:
+#   Get-Partition | Where DriveLetter | Select DriveLetter,Guid
+# readonly: true for the Windows system drive.
+dual_boot_ntfs_mounts: []
+#  - {partuuid: 5db280a7-8ba4-444f-9bad-c54169103eac, path: /mnt/d, label: "HDD (D:)", readonly: false}
+
+# Put Windows in the GRUB menu, and always show the menu for this many seconds.
+# Ubuntu stays the default entry, so an unattended reboot comes back to Linux.
+dual_boot_grub_os_prober: true
+dual_boot_grub_timeout: 10

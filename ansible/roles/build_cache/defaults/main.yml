@@ -1,0 +1,8 @@
+---
+# Single-node Garage (S3-compatible object store) serving the sccache bucket on the LAN.
+# Moving the cache to the NAS later: run this role there and change build_cache_host.
+build_cache_image: dxflrs/garage:v2.1.0
+build_cache_dir: /srv/cache/garage
+build_cache_capacity: 1T                 # space Garage may use
+build_cache_admin_port: 3903
+build_cache_key_name: sccache

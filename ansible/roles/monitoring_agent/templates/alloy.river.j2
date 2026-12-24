@@ -1,0 +1,29 @@
+// Managed by Ansible (monitoring_agent). Ships the systemd journal to Loki on the hub.
+loki.source.journal "journal" {
+  forward_to    = [loki.write.hub.receiver]
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {host = "{{ inventory_hostname }}", job = "journal"}
+  max_age       = "12h"
+}
+
+loki.relabel "journal" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal__systemd_user_unit"]
+    target_label  = "user_unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+}
+
+loki.write "hub" {
+  endpoint {
+    url = "http://{{ loki_host }}:{{ loki_port }}/loki/api/v1/push"
+  }
+}

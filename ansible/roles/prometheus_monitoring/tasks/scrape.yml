@@ -1,0 +1,41 @@
+---
+# Light update for the hub: new scrape targets and alert rules, then a hot reload.
+# (main.yml redeploys the whole stack; this only touches Prometheus.)
+- name: Prometheus config
+  template:
+    src: prometheus.yml.j2
+    dest: "{{ prometheus_config_dir }}/prometheus.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  register: hub_prom_cfg
+
+- name: Alert rules
+  template:
+    src: alert_rules.yml.j2
+    dest: "{{ prometheus_config_dir }}/alert_rules.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  register: hub_prom_rules
+
+- name: Compose file (mounts the rules file)
+  template:
+    src: docker-compose-monitoring.yml.j2
+    dest: "/home/{{ ansible_user }}/docker-compose-monitoring.yml"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0644'
+  register: hub_compose
+
+- name: Recreate Prometheus when its mounts changed
+  shell: cd /home/{{ ansible_user }} && docker-compose -f docker-compose-monitoring.yml up -d prometheus
+  become: true
+  become_user: "{{ ansible_user }}"
+  when: hub_compose is changed
+
+- name: Hot reload otherwise
+  uri:
+    url: "http://localhost:{{ prometheus_port }}/-/reload"
+    method: POST
+  when: hub_compose is not changed and (hub_prom_cfg is changed or hub_prom_rules is changed)

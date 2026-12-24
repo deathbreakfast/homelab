@@ -1,0 +1,11 @@
+---
+# forge-01: EPYC build server, swarm orchestrator, 4 build slots, LAN build cache.
+# Walkthrough step 4 sets ansible_host; step 7 sets the data drives.
+ansible_host: 192.168.1.60
+tachyon_build_slots: 4
+storage_data_disks: []                 # step 7, e.g. [/dev/nvme1n1, /dev/nvme2n1]
+# Out-of-band management (optional): the board's BMC, for `make power`.
+ipmi_host: ""
+wol_mac: ""
+# Hardware notes (shown by `make facts`):
+hardware_notes: "EPYC build server"

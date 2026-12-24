@@ -1,0 +1,39 @@
+---
+# make cache [RESET=1]: build-cache size on the server and sccache stats on every host.
+- name: Cache server
+  hosts: cache_servers
+  become: true
+  become_user: "{{ admin_user }}"
+  tasks:
+    - name: Bucket size
+      ansible.builtin.shell: |
+        export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+        docker exec garage /garage bucket info {{ build_cache_bucket }} | grep -iE 'size|objects'
+        du -sh {{ build_cache_dir | default('/srv/cache/garage') }}/data
+      register: size
+      changed_when: false
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ size.stdout_lines }}"
+    - name: Empty the cache (RESET=1)
+      ansible.builtin.shell: |
+        export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+        . ~/.config/sccache/env
+        docker run --rm --network host -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY amazon/aws-cli \
+          --endpoint-url "$SCCACHE_ENDPOINT" --region "$SCCACHE_REGION" s3 rm --recursive "s3://{{ build_cache_bucket }}/"
+      when: reset | default(false) | bool
+      changed_when: true
+
+- name: Clients
+  hosts: linux_x86
+  become: true
+  become_user: "{{ admin_user }}"
+  tasks:
+    - name: sccache stats
+      ansible.builtin.shell: bash -lc 'sccache --show-stats 2>&1 | grep -E "Compile requests|Cache hits|Cache misses|Cache location|hits rate" | head -8'
+      register: st
+      changed_when: false
+      failed_when: false
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ st.stdout_lines }}"

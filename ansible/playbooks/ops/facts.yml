@@ -1,0 +1,67 @@
+---
+# make facts [LIMIT=...]: hardware inventory -> docs/hosts/<host>.md, with the build slots
+# the hardware supports (build-node study: 44-48 GiB and 4-8 cores per slot, +16 GiB host).
+- name: Facts
+  hosts: linux_x86
+  become: true
+  tasks:
+    - name: Hardware details
+      ansible.builtin.shell: |
+        echo "cpu=$(lscpu | sed -n 's/^Model name: *//p' | head -1)"
+        echo "sockets=$(lscpu | sed -n 's/^Socket(s): *//p')"
+        echo "cores=$(lscpu -p=CORE | grep -v '^#' | sort -u | wc -l)"
+        echo "threads=$(nproc)"
+        echo "mem_gib=$(free -g | awk '/Mem:/{print $2}')"
+        echo "systemd=$(systemctl --version | awk 'NR==1{print $2}')"
+        echo "tpm2=$(systemd-creds has-tpm2 >/dev/null 2>&1 && echo yes || echo no)"
+        echo "board=$(cat /sys/class/dmi/id/board_vendor /sys/class/dmi/id/board_name 2>/dev/null | tr '\n' ' ')"
+        echo "dimms=$(dmidecode -t memory 2>/dev/null | grep -cE '^\s+Size: [0-9]+ GB')"
+        echo "dimm_speed=$(dmidecode -t memory 2>/dev/null | sed -n 's/^\s*Configured Memory Speed: //p' | sort -u | head -1)"
+        lsblk -dno NAME,MODEL,SIZE,TRAN -e 7,11 | sed 's/^/disk=/'
+      register: hw
+      changed_when: false
+    - name: Parse
+      ansible.builtin.set_fact:
+        hwd: "{{ dict(hw.stdout_lines | reject('match', '^disk=') | map('split', '=', 1)) }}"
+        disks: "{{ hw.stdout_lines | select('match', '^disk=') | map('regex_replace', '^disk=', '') | list }}"
+    - name: Slots the hardware supports
+      ansible.builtin.set_fact:
+        slots_by_mem: "{{ [((hwd.mem_gib | int) - 16) // 44, 0] | max }}"
+        slots_by_cores: "{{ (hwd.cores | int) // 4 }}"
+        slots_swarm_formula: "{{ [(hwd.cores | int) // 6, ((hwd.mem_gib | int) - 16) // 24] | min }}"
+    - name: Write docs/hosts/{{ inventory_hostname }}.md
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/../../../docs/hosts/{{ inventory_hostname }}.md"
+        mode: "0644"
+        content: |
+          # {{ inventory_hostname }}
+
+          Written by `make facts` on {{ ansible_date_time.date }}. {{ hardware_notes | default('') }}
+
+          | | |
+          |---|---|
+          | CPU | {{ hwd.cpu }} ({{ hwd.sockets }} socket, {{ hwd.cores }} cores, {{ hwd.threads }} threads) |
+          | Memory | {{ hwd.mem_gib }} GiB in {{ hwd.dimms }} DIMMs at {{ hwd.dimm_speed }} |
+          | Board | {{ hwd.board }} |
+          | OS | {{ ansible_distribution }} {{ ansible_distribution_version }}, kernel {{ ansible_kernel }}, systemd {{ hwd.systemd }} |
+          | TPM2 | {{ hwd.tpm2 }} |
+          | Address | {{ ansible_host }} |
+
+          Drives:
+          {% for d in disks %}
+          - `{{ d }}`
+          {% endfor %}
+
+          ## Build slots
+
+          | Rule | Slots |
+          |---|---|
+          | Memory: (RAM − 16 GiB) ÷ 44 GiB per slot (build-node study) | {{ slots_by_mem }} |
+          | Cores: 4+ cores per slot (below 5 a job slows 30–45%) | {{ slots_by_cores }} |
+          | Swarm 0.2 derived default: min(cores ÷ 6, (RAM − 16) ÷ 24) | {{ slots_swarm_formula }} |
+          | Configured (`tachyon_build_slots`) | {{ tachyon_build_slots | default('-') }} |
+      delegate_to: localhost
+      become: false
+    - name: Summary
+      ansible.builtin.debug:
+        msg: "{{ hwd.cpu }}, {{ hwd.cores }}c/{{ hwd.threads }}t, {{ hwd.mem_gib }} GiB -> slots: memory {{ slots_by_mem }}, cores {{ slots_by_cores }}, swarm default {{ slots_swarm_formula }}; configured {{ tachyon_build_slots | default('-') }}"

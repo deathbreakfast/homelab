@@ -1,0 +1,82 @@
+---
+# Windows drives, mounted for the admin user with the kernel's ntfs3 driver. Windows
+# must have Fast Startup and hibernation off (powercfg /h off), or ntfs3 refuses to
+# mount its drives read-write. nofail: a missing or locked drive never blocks boot.
+- name: Look up the admin user's ids
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ admin_user }}"
+
+- name: Find the Windows partitions
+  ansible.builtin.stat:
+    path: "/dev/disk/by-partuuid/{{ item.partuuid }}"
+  loop: "{{ dual_boot_ntfs_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: dual_boot_parts
+
+# No separate mount-point task: ansible.posix.mount creates a missing mount point. Once a
+# drive is mounted, its path is the drive's root, so setting a mode there fails on a
+# read-only drive (C:) and rewrites the root's permissions on the others.
+- name: Mount the Windows drives
+  ansible.posix.mount:
+    src: "PARTUUID={{ item.item.partuuid }}"
+    path: "{{ item.item.path }}"
+    fstype: ntfs3
+    opts: "{{ dual_boot_opts | join(',') }}"
+    state: mounted
+  loop: "{{ dual_boot_parts.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  vars:
+    dual_boot_opts:
+      - "{{ 'ro' if item.item.readonly | default(false) else 'rw' }}"
+      - "uid={{ getent_passwd[admin_user][1] }}"
+      - "gid={{ getent_passwd[admin_user][2] }}"
+      - umask=022
+      - windows_names
+      - nofail
+      - x-systemd.device-timeout=10s
+      - x-gvfs-show
+      - "x-gvfs-name={{ item.item.label | default(item.item.path) | urlencode }}"
+  when: item.stat.exists
+  register: dual_boot_mounted
+  failed_when: false
+
+- name: Report the drives
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.item.item.path }}:
+      {{ 'not found (wrong partuuid, or the drive is out)' if item.skipped | default(false)
+         else ('could not mount (is Windows Fast Startup off? As admin in Windows: powercfg /h off): ' ~ item.msg)
+         if 'Error' in item.msg | default('')
+         else 'mounted' }}
+  loop: "{{ dual_boot_mounted.results }}"
+  loop_control:
+    label: "{{ item.item.item.path }}"
+
+- name: Is GRUB here
+  ansible.builtin.stat:
+    path: /etc/default/grub
+  register: dual_boot_grub
+
+- name: Os-prober finds Windows for the GRUB menu
+  ansible.builtin.apt:
+    name: os-prober
+    state: present
+  when: dual_boot_grub_os_prober and dual_boot_grub.stat.exists
+
+- name: GRUB settings
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: "^#?{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+    mode: "0644"
+  loop: "{{ grub_settings | dict2items }}"
+  vars:
+    grub_settings:
+      GRUB_DISABLE_OS_PROBER: "{{ 'false' if dual_boot_grub_os_prober else 'true' }}"
+      GRUB_TIMEOUT_STYLE: menu
+      GRUB_TIMEOUT: "{{ dual_boot_grub_timeout }}"
+  when: dual_boot_grub.stat.exists
+  notify: Update GRUB

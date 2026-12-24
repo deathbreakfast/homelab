@@ -1,0 +1,56 @@
+---
+- name: Read the cache key from the cache server
+  ansible.builtin.shell: |
+    set -o pipefail
+    DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock docker exec garage \
+      /garage key info --show-secret {{ build_cache_key_name | default('sccache') }} \
+      | awk '/Key ID:/{print "id="$3} /Secret key:/{print "secret="$3}'
+  args:
+    executable: /bin/bash
+  # ansible-core 2.19 resolves delegate_to before `when`, so with no cache server in the
+  # inventory, build_cache_host (cache_servers | first) fails even when this task would be
+  # skipped. Only name it in s3 mode.
+  delegate_to: "{{ build_cache_host if sccache_mode == 's3' else inventory_hostname }}"
+  become: true
+  become_user: "{{ admin_user }}"
+  register: sccache_key
+  changed_when: false
+  no_log: true
+  when: sccache_mode == 's3'
+  tags: [cache]
+
+- name: Key values
+  ansible.builtin.set_fact:
+    sccache_key_id: "{{ (sccache_key.stdout_lines | select('match', '^id=') | first)[3:] }}"
+    sccache_key_secret: "{{ (sccache_key.stdout_lines | select('match', '^secret=') | first)[7:] }}"
+  no_log: true
+  when: sccache_mode == 's3'
+  tags: [cache]
+
+- name: Config dir
+  ansible.builtin.file:
+    path: "/home/{{ admin_user }}/.config/sccache"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0700"
+  tags: [cache]
+
+- name: sccache env (holds the key, mode 600)
+  ansible.builtin.template:
+    src: sccache.env.j2
+    dest: "/home/{{ admin_user }}/.config/sccache/env"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: "0600"
+  no_log: true
+  tags: [cache]
+
+- name: Loaded by the admin user's login shells
+  ansible.builtin.copy:
+    dest: /etc/profile.d/63-sccache.sh
+    content: |
+      # Managed by Ansible (homelab sccache_client role)
+      [ -r "$HOME/.config/sccache/env" ] && . "$HOME/.config/sccache/env"
+    mode: "0644"
+  tags: [cache]

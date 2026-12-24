@@ -1,0 +1,3 @@
+---
+dependencies:
+  - role: tachyon_worker

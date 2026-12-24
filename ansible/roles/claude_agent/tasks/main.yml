@@ -1,0 +1,113 @@
+---
+- name: Cargo for the admin user
+  ansible.builtin.stat:
+    path: "{{ claude_agent_home }}/.cargo/bin/cargo"
+  register: claude_agent_cargo
+
+- name: Rust is installed
+  ansible.builtin.assert:
+    that: claude_agent_cargo.stat.exists
+    fail_msg: "No {{ claude_agent_home }}/.cargo/bin/cargo on {{ inventory_hostname }}: install Rust with rustup (the devtools role does) first."
+    quiet: true
+
+- name: Is gh logged in? (the repos are private)
+  ansible.builtin.command: gh auth status
+  register: claude_agent_gh
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  become_user: "{{ admin_user }}"
+
+- name: Not logged in to GitHub
+  ansible.builtin.debug:
+    msg: "Skipped uf-agent-kit, uf and tachyon-mcp: run `gh auth login` and `gh auth setup-git` on {{ inventory_hostname }}, then this again."
+  when: claude_agent_gh.rc != 0
+
+- name: Skills, uf, tachyon-mcp and the MCP server
+  when: claude_agent_gh.rc == 0
+  become: true
+  become_user: "{{ admin_user }}"
+  environment:
+    PATH: "{{ claude_agent_home }}/.cargo/bin:/usr/local/bin:/usr/bin:/bin"
+    # cargo fetches the private repos with git, so gh's credential helper applies
+    CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  block:
+    - name: uf-agent-kit checkout (left alone if it exists, so local edits stay)
+      ansible.builtin.git:
+        repo: "{{ claude_agent_kit_repo }}"
+        dest: "{{ claude_agent_kit_dir }}"
+        version: main
+        update: false
+
+    # sync.py overwrites what it generates and never deletes; it reports nothing, so the
+    # skill and rule trees are hashed before and after to tell whether it changed anything.
+    # A folder that is missing (rules/ on a first run) hashes as empty instead of failing.
+    - name: Skills and rules from uf-agent-kit (sync.py)
+      ansible.builtin.shell: |
+        set -eo pipefail
+        h() { { find ~/.claude/skills ~/.claude/rules -type f -print0 2>/dev/null || true; } | sort -z | xargs -0 -r sha1sum | sha1sum; }
+        before=$(h)
+        python3 sync.py >/dev/null
+        [ "$before" = "$(h)" ] || echo changed
+      args:
+        chdir: "{{ claude_agent_kit_dir }}"
+        executable: /bin/bash
+      register: claude_agent_sync
+      changed_when: "'changed' in claude_agent_sync.stdout"
+      when: claude_agent_sync_skills
+
+    # Built once each; to update, run the same cargo install with --force by hand.
+    - name: uf, the FamBam CLI (a cargo build, a few minutes the first time)
+      ansible.builtin.command:
+        cmd: cargo install --locked --git {{ claude_agent_uf_git }} fambam-cli
+        creates: "{{ claude_agent_home }}/.cargo/bin/uf"
+
+    - name: tachyon-mcp, the MCP server for Magnon, Spectra and Phonon (a cargo build)
+      ansible.builtin.command:
+        cmd: cargo install --locked --git {{ claude_agent_tachyon_git }} tachyon-mcp-stdio
+        creates: "{{ claude_agent_home }}/.cargo/bin/tachyon-mcp"
+
+    # tachyon-mcp by its full path, not `uf mcp`: uf finds tachyon-mcp on PATH, and the
+    # Claude desktop app starts MCP servers without the shell's PATH.
+    - name: The {{ claude_agent_mcp_name }} MCP server in ~/.claude.json (user scope)
+      vars:
+        claude_agent_mcp_entry:
+          type: stdio
+          command: "{{ claude_agent_home }}/.cargo/bin/tachyon-mcp"
+          args: [--profile, "{{ claude_agent_profile }}"]
+          env: {}
+      # One line on purpose: a folded >- block keeps the line breaks of more-indented
+      # lines, which once split --check off into a second shell command.
+      ansible.builtin.script:
+        cmd: "mcp_register.py {{ claude_agent_mcp_name | quote }} {{ claude_agent_mcp_entry | to_json | quote }}{{ ' --check' if ansible_check_mode else '' }}"
+        executable: python3
+      register: claude_agent_mcp
+      changed_when: "'change' in claude_agent_mcp.stdout"
+      check_mode: false
+
+    - name: Is the uf profile there? (names only; the token is never read)
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, sys, tomllib
+            p = os.path.expanduser("~/.config/uf/profiles.toml")
+            d = tomllib.load(open(p, "rb")) if os.path.exists(p) else {}
+            prof = d.get("profiles", {}).get(sys.argv[1], {})
+            print("logged in" if prof.get("token") else "profile only" if prof else "missing")
+          - "{{ claude_agent_profile }}"
+      register: claude_agent_login
+      changed_when: false
+      check_mode: false
+
+- name: Claude agent setup
+  ansible.builtin.debug:
+    msg:
+      - "skills:     {{ 'synced from ' ~ claude_agent_kit_dir if claude_agent_sync is defined and claude_agent_sync is not skipped else 'not synced' }}"
+      - "MCP server: {{ claude_agent_mcp_name }} -> tachyon-mcp --profile {{ claude_agent_profile }}{{ '' if claude_agent_mcp is defined and claude_agent_mcp is not skipped else ' (NOT registered)' }}"
+      - "uf login:   {{ claude_agent_login.stdout | default('unknown') }}"
+      - "{{ 'Done: restart the Claude app (or start a new claude session) to pick it up.' if claude_agent_login.stdout | default('') == 'logged in'
+          else 'Log in yourself (paste a @seans-mcp token from ' ~ claude_agent_site_url ~ '/user/service-users): uf profile add '
+          ~ claude_agent_profile ~ ' --url ' ~ claude_agent_site_url ~ ' && uf login ' ~ claude_agent_profile ~ '  (uf is ~/.cargo/bin/uf)' }}"

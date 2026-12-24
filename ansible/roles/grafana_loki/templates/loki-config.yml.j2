@@ -64,17 +64,18 @@ limits_config:
   allow_structured_metadata: false
   ingestion_rate_mb: 16
   ingestion_burst_size_mb: 32
-
-table_manager:
-  retention_deletes_enabled: false
+  # How long logs are kept. The compactor below enforces it; without retention_enabled
+  # nothing is ever deleted, and chunks/ grew without limit until Dec 2026.
   retention_period: {{ loki_retention_period }}
 
 compactor:
   working_directory: /loki/compactor
   compaction_interval: 10m
-  retention_enabled: false
+  retention_enabled: true
   retention_delete_delay: 2h
-  retention_delete_worker_count: 150
+  # Few workers: the Pi's storage is slow, and the first pass deletes a backlog of months.
+  retention_delete_worker_count: 4
+  delete_request_store: filesystem
 
 ingester:
   max_chunk_age: {{ loki_ingester_max_chunk_age }}

@@ -170,23 +170,54 @@ For detailed setup and usage instructions, please refer to the [documentation](d
 
 ## Requirements
 
-- Ansible 2.9 or later
-- Python 3.6 or later
+- A Linux control node (the dual-boot desktop, or any Ubuntu box) with Python 3.10+
+- `~/.vault_password.txt` and `~/.ssh/homelab_key` copied over from the old control node
 - SSH access to managed nodes
+
+`scripts/setup-control-node.sh` builds `.venv/` with a pinned ansible-core and installs the
+collections into `ansible/collections/`. Run it once per control node.
 
 ## Getting Started
 
-1. Clone this repository
-2. Install required dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Create your inventory file in `ansible/inventory/`
-4. Set up your SSH keys and access
-5. Run your playbooks:
-   ```bash
-   ansible-playbook -i ansible/inventory/hosts ansible/playbooks/site.yml
-   ```
+```bash
+./scripts/setup-control-node.sh
+make graph      # show the inventory groups
+make health     # read-only check of every managed host
+```
+
+The comment block at the top of the `Makefile` lists every target. Most take `LIMIT=<host or group>`.
+
+| Playbook | What it covers |
+|---|---|
+| `playbooks/site.yml` | Everything: imports `pis.yml`, `control-nodes.yml`, `build-servers.yml`, `workstations.yml` |
+| `playbooks/control-nodes.yml` | The Ubuntu laptop that runs Ansible: base setup, monitoring, the homelab checkout and its venv |
+| `playbooks/pis.yml` | The Raspberry Pis, each role sent only to its group (paperless only to `paperless_hosts`, the monitoring stack only to `monitoring_hub`) |
+| `playbooks/build-servers.yml` | Ubuntu 26.04 build servers: base, storage, rootless Docker, dev tools, build cache, Tachyon swarm host, monitoring, bench |
+| `playbooks/workstations.yml` | The dual-boot Linux desktop: the same dev tools plus Playwright; it runs the swarm until the build server does |
+| `playbooks/bootstrap.yml` | First contact with a freshly installed host (password login, run once) |
+| `playbooks/ops/*.yml` | Day-to-day jobs: health, update, reboot, disk-cleanup, repo-sync, toolchain, swarm, cache, postgres, backup-swarm, facts, power, bench |
+
+## Build servers
+
+Setting up the laptop, the dual-boot desktop and the build server is a step-by-step page with a tab per machine and copy buttons. It's served with shared progress (fields and checkmarks the same on every device) at http://192.168.1.51:8095/ on rpi4b-01; after editing it, `make setup-guide` publishes the new version. Opened from disk it keeps progress in the browser:
+open [`docs/setup/index.html`](docs/setup/index.html) in a browser and type the server's IP at
+the top. Every command on the page fills itself in.
+
+A second server is one new file: copy `ansible/inventory/host_vars/forge-02.yml.example` to
+`forge-02.yml`, set its IP, slot count and data drives, add it to `build_servers` in
+`inventory/hosts.yml`, then run `make bootstrap HOST=forge-02` and
+`make build-servers LIMIT=forge-02,monitoring_hub`.
+
+The benchmark plan and the AWS numbers it compares against are in
+[`docs/benchmarks/home-build-node.md`](docs/benchmarks/home-build-node.md). `make facts`
+writes a hardware page per host to `docs/hosts/`.
+
+Lint and a container test:
+
+```bash
+make lint
+./ansible/tests/run-container-test.sh   # base, users and devtools on 26.04 and 24.04, run twice
+```
 
 ## Inventory
 
@@ -201,11 +232,11 @@ The controller pulls code from [`deathbreakfast/house-lights`](https://github.co
 
 - Deploy / ensure service is running:
   ```bash
-  ansible-playbook -i ansible/inventory/hosts ansible/playbooks/houselights.yml
+  ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/houselights.yml
   ```
 - Pull latest code and restart gracefully:
   ```bash
-  ansible-playbook -i ansible/inventory/hosts ansible/playbooks/houselights-update.yml
+  ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/houselights-update.yml
   ```
 
 #### v2 Studio UI build requirements
@@ -240,13 +271,13 @@ This project includes automated deployment of Paperless-ngx, a document manageme
 To deploy Paperless-ngx on your Raspberry Pi:
 
 ```bash
-ansible-playbook -i ansible/inventory/hosts ansible/playbooks/paperless.yml
+ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/paperless.yml
 ```
 
 Or include it in the main deployment:
 
 ```bash
-ansible-playbook -i ansible/inventory/hosts ansible/playbooks/site.yml
+ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/site.yml
 ```
 
 ## Backup System
@@ -263,7 +294,7 @@ The project includes an automated backup system for Paperless-ngx with:
 ### Deploying Backup System
 
 ```bash
-ansible-playbook -i ansible/inventory/hosts ansible/playbooks/backup.yml
+ansible-playbook -i ansible/inventory/hosts.yml ansible/playbooks/backup.yml
 ```
 
 **Important**: Configure your cloud storage credentials and encryption passwords in `ansible/group_vars/raspberry_pis.yml` before deployment.

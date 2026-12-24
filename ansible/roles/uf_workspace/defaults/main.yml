@@ -1,0 +1,11 @@
+---
+uf_workspace_enabled: false
+uf_workspace_repo: https://github.com/deathbreakfast/unified-field-workspace.git
+uf_workspace_bootstrap: "/home/{{ admin_user }}/.local/share/uf-bootstrap"
+# laptop-setup steps to run. Machine-level installs belong to the devtools role, so:
+# - `packages` is left out: devtools installs those (and Docker CE, which laptop-setup's
+#   docker.io would conflict with).
+# - `tools` is left out: devtools installs Rust, the cargo tools, nvm/Node, wasm-opt and
+#   Playwright. laptop-setup's copy pins Playwright versions that don't run on Ubuntu 26.04.
+# - `workstation` is the AWS cloud workstation, never run here.
+uf_workspace_steps: [workspace, repos, home]
