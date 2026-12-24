@@ -78,4 +78,7 @@
 
 - name: Where it is
   ansible.builtin.debug:
-    msg: "http://{{ harrowtide_domains | first }}/ (once DNS points it at {{ ansible_host }})"
+    msg:
+      - "http://{{ ansible_host }}:{{ harrowtide_port }}/"
+      - "http://harrowtide.home.com/ (apps page)"
+      - "http://{{ harrowtide_domains | first }}/ (once DNS points it at {{ ansible_host }})"

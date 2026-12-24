@@ -13,6 +13,10 @@ harrowtide_build_dir: "{{ lookup('env', 'HOME') }}/.cache/harrowtide-deploy"
 harrowtide_edition: author
 # Run the repo's compendium and continuity checks before building; a failure stops the deploy.
 harrowtide_checks: true
+# The book's own port on the Pi: http://192.168.1.51:8096/. Next to the setup guide's 8095.
+harrowtide_port: 8096
+# Names that also reach it on port 80, beside the home.com apps (nginx picks by name).
+# A bare name like harrowtide.com can only mean port 80, so these need it.
 harrowtide_domains:
   - harrowtide.com
   - www.harrowtide.com

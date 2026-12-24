@@ -50,6 +50,15 @@ nginx_services:
     description: "Interactive math learning application designed to strengthen basic arithmetic skills through guided curriculum, flash-card drills, and progress tracking with detailed analytics."
     logo_url: ""  # Custom service, no logo available
   
+  - name: harrowtide_home  # not "harrowtide": that file name belongs to the harrowtide role
+    subdomain: harrowtide
+    display_name: "Harrowtide"
+    backend_host: "127.0.0.1"
+    backend_port: 8096  # harrowtide role (harrowtide_port), static mdBook site
+    websocket: false
+    description: "Series companion for the Harrowtide novels: the Eidolon Sphere setting guide, atlas, characters, adventures, manuscripts and the continuity workshop. Built from the harrowtide repo's main branch."
+    logo_url: ""  # Custom site, no logo available
+
   - name: prometheus
     subdomain: prometheus
     display_name: "Prometheus"
