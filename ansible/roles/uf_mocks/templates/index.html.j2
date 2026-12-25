@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design Mocks</title>
+<!-- {{ ansible_managed }}. Drawn with main's orbital-mock-kit, so it looks like the mocks it
+     lists. Filled in from branches.js, which uf-mocks-sync rewrites every
+     {{ uf_mocks_sync_interval }}, so new branches show up without a playbook run. -->
+<link rel="stylesheet" href="main/_kit/dist/tokens.css">
+<link rel="stylesheet" href="main/_kit/dist/orbital.css">
+<link rel="stylesheet" href="main/_kit/src/mock.css">
+<style>
+.ufm-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 4px; }
+#search-wrap { flex: 1 1 320px; }
+#search-wrap > *, #product-wrap > * { width: 100%; max-width: none; }
+#product-wrap { flex: 0 0 220px; }
+.ufm-group-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ufm-group-head h2 { margin-bottom: 10px; }
+.ufm-badges { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.mock-card p.ufm-subject { color: var(--orb-color-text-secondary); line-height: 1.5; }
+.ufm-mono { font-family: var(--orb-type-family-mono, ui-monospace, monospace); }
+</style>
+</head>
+<body>
+<orb-mock-controls no-rail></orb-mock-controls>
+<div class="mock-intro">
+<h1>Design Mocks</h1>
+<p>Every uf-design branch with new work in the last {{ uf_mocks_max_age_days }} days, next to main. Branches are grouped by the product they change, so competing designs for one product sit side by side. <a href="http://home.com/">All apps</a> · <span id="synced">Loading…</span></p>
+</div>
+<div class="mock-directory">
+<div class="ufm-toolbar">
+<div id="search-wrap"><orb-search-box placeholder="Search branches, products, commits"></orb-search-box></div>
+<div id="product-wrap"><orb-select><option value="">All products</option></orb-select></div>
+</div>
+<div id="groups"></div>
+</div>
+<script src="branches.js"></script>
+<script type="module">
+// kit.js turns every <orb-*> on the page into Orbital markup when it loads; render() does
+// the same for the cards drawn below.
+import { render as orbRender } from "./main/_kit/src/runtime.js";
+import "./main/_kit/src/kit.js";
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const rtf = new Intl.RelativeTimeFormat('en', {numeric: 'auto'});
+function ago(iso) {
+    const s = (new Date(iso) - Date.now()) / 1000;
+    for (const [unit, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+        if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), unit);
+    }
+    return 'just now';
+}
+const shortName = b => b.replace(/^agent\//, '');
+const isNew = iso => Date.now() - new Date(iso) < 2 * 86400 * 1000;
+const data = window.UF_MOCKS;
+// The kit replaces <orb-*> elements (ids included), so find the native controls inside the wrappers.
+const searchEl = document.querySelector('#search-wrap input');
+const productEl = document.querySelector('#product-wrap select');
+
+function card(b, product) {
+    // In a product's group, open that product's page; otherwise the branch's product list.
+    const page = product && product.page ? product.page : '';
+    const links = [`<a href="${encodeURIComponent(b.folder)}/${page}" target="_blank">Open mocks</a>`];
+    if (page && !b.is_main) links.push(`<a href="compare.html?a=main&b=${encodeURIComponent(b.folder)}&p=${encodeURIComponent(page)}">Side by side with main</a>`);
+    links.push(`<a href="${esc(b.github)}" target="_blank">GitHub</a>`);
+    const badges = b.products.map(p => `<orb-badge appearance="tint" color="brand" size="small">${esc(p.slug)}</orb-badge>`).join('')
+        + (b.shared ? '<orb-badge appearance="outline" color="subtle" size="small">shared kit/tools</orb-badge>' : '');
+    const role = [esc(b.branch), `<span class="ufm-mono">${esc(b.sha.slice(0, 7))}</span>`, ago(b.date),
+        ...(b.is_main ? [] : [`${b.ahead} commit${b.ahead === 1 ? '' : 's'} ahead`]), esc(b.author)].join(' · ');
+    return `<div class="mock-card">
+<h3>${esc(b.is_main ? 'main' : shortName(b.branch))}${!b.is_main && isNew(b.date) ? '<span class="mock-new">New</span>' : ''}</h3>
+<p class="mock-role">${role}</p>
+<p class="ufm-subject">${esc(b.subject)}</p>
+${badges ? `<div class="ufm-badges">${badges}</div>` : ''}
+<p>${links.join(' · ')}</p>
+</div>`;
+}
+
+function matches(b, q) {
+    if (!q) return true;
+    const hay = [b.branch, b.subject, b.author, ...b.products.map(p => p.slug)].join(' ').toLowerCase();
+    return q.split(/\s+/).every(w => hay.includes(w));
+}
+
+function section(title, note, cards) {
+    return `<div class="ufm-group-head"><h2>${title}</h2>${note}</div><div class="mock-cards">${cards.join('')}</div>`;
+}
+
+function render() {
+    const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+    const only = productEl ? productEl.value : '';
+    const main = data.branches.find(b => b.is_main);
+    const branches = data.branches.filter(b => !b.is_main && matches(b, q));
+
+    // One group per product, so branches redesigning the same product sit side by side.
+    const groups = new Map();
+    for (const b of branches) {
+        for (const p of b.products) {
+            if (only && p.slug !== only) continue;
+            if (!groups.has(p.slug)) groups.set(p.slug, []);
+            groups.get(p.slug).push([b, p]);
+        }
+        if (!b.products.length && b.shared && !only) {
+            if (!groups.has('')) groups.set('', []);
+            groups.get('').push([b, null]);
+        }
+    }
+    const order = [...groups.keys()].sort((x, y) =>
+        (x === '') - (y === '') || new Date(groups.get(y)[0][0].date) - new Date(groups.get(x)[0][0].date));
+
+    let out = '';
+    if (main && !only && matches(main, q)) out += section('main', '<span class="mock-role">what\'s merged</span>', [card(main, null)]);
+    for (const slug of order) {
+        const rows = groups.get(slug);
+        const mainPage = slug && (data.main_products.find(p => p.slug === slug) || {}).page;
+        const note = `<orb-badge appearance="tint" color="subtle" size="small">${rows.length} branch${rows.length === 1 ? '' : 'es'}</orb-badge>`
+            + (mainPage ? ` <a class="mock-role" href="main/${mainPage}" target="_blank">on main</a>` : '');
+        out += section(slug ? esc(slug) : 'Shared kit and tools', note, rows.map(([b, p]) => card(b, p)));
+    }
+    if (!order.length) {
+        const msg = q || only ? 'No branches match.' : `No branches with new work in the last ${data.max_age_days} days.`;
+        out += `<orb-message-bar intent="info" title="${msg}"></orb-message-bar>`;
+    }
+    const groupsEl = document.getElementById('groups');
+    groupsEl.innerHTML = out;
+    orbRender(groupsEl);
+}
+
+if (!data) {
+    document.getElementById('synced').textContent = 'not synced yet';
+    const groupsEl = document.getElementById('groups');
+    groupsEl.innerHTML = '<orb-message-bar intent="warning" title="No mocks published yet" multiline>The first sync hasn\'t finished. Check journalctl -u uf-mocks-sync on rpi4b-01.</orb-message-bar>';
+    orbRender(groupsEl);
+} else {
+    document.getElementById('synced').textContent = `synced ${ago(data.generated_at)}`;
+    const params = new URLSearchParams(location.search);
+    const slugs = [...new Set(data.branches.flatMap(b => b.products.map(p => p.slug)))].sort();
+    const want = slugs.includes(params.get('product')) ? params.get('product') : '';
+    if (productEl) {
+        productEl.innerHTML = '<option value="">All products</option>' + slugs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+        productEl.value = want;
+        productEl.addEventListener('change', () => {
+            const u = new URL(location.href);
+            productEl.value ? u.searchParams.set('product', productEl.value) : u.searchParams.delete('product');
+            history.replaceState(null, '', u);
+            render();
+        });
+    }
+    if (searchEl) searchEl.addEventListener('input', render);
+    render();
+}
+</script>
+</body>
+</html>

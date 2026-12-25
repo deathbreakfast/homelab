@@ -1,0 +1,8 @@
+---
+# Serve uf-design branches as static mocks from the Pi (make mocks). The Pi pulls the repo
+# itself on a timer; this playbook only installs the sync, the pages and the nginx site.
+- name: uf-design mocks
+  hosts: uf_mocks_hosts
+  become: true
+  roles:
+    - {role: uf_mocks, tags: [uf_mocks]}

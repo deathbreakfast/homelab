@@ -1,0 +1,11 @@
+---
+- name: Reload nginx for uf-mocks
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+
+- name: Restart uf-mocks timer
+  ansible.builtin.systemd:
+    name: uf-mocks-sync.timer
+    state: restarted
+    daemon_reload: true

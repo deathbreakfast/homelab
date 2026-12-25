@@ -1,0 +1,24 @@
+---
+# uf-design mocks (github.com/deathbreakfast/uf-design), one folder per branch, served as
+# static files by nginx on rpi4b-01 at http://192.168.1.51:8097/. LAN only; the apps page
+# (nginx_reverse_proxy) lists it as http://mocks.home.com/.
+#
+# The Pi pulls the repo itself: a systemd timer runs uf-mocks-sync, which fetches every
+# branch, exports main plus each branch with a commit in the last uf_mocks_max_age_days to
+# its own folder, and writes branches.json for the index page. Nothing pushes to the Pi.
+uf_mocks_repo_url: git@github.com:deathbreakfast/uf-design.git
+uf_mocks_github_url: https://github.com/deathbreakfast/uf-design
+uf_mocks_main_branch: main
+uf_mocks_max_age_days: 30
+uf_mocks_port: 8097
+uf_mocks_user: ufmocks
+# Bare clone, deploy key and sync state. Not served.
+uf_mocks_home: /var/lib/uf-mocks
+# Served by nginx: index.html, compare.html, branches.json and one folder per branch.
+uf_mocks_root: /var/www/uf-mocks
+uf_mocks_sync_interval: 5min
+# The repo is private. The role makes a read-only deploy key on the Pi; its public half is
+# added to the repo under Settings > Deploy keys (read-only). The private half stays on the Pi.
+uf_mocks_deploy_key: "{{ uf_mocks_home }}/.ssh/uf_design_deploy"
+# github.com's published SSH host key (`gh api meta --jq .ssh_keys`).
+uf_mocks_github_host_key: "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"

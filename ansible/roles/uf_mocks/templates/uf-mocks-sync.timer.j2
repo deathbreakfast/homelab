@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Sync uf-design mocks every {{ uf_mocks_sync_interval }}
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec={{ uf_mocks_sync_interval }}
+Persistent=false
+
+[Install]
+WantedBy=timers.target

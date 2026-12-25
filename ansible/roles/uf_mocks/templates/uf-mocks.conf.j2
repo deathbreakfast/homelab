@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+# uf-design mocks, one folder per branch, written by uf-mocks-sync.
+# Only on its own port, for any name or the bare IP. Port 80 belongs to the apps page,
+# which proxies mocks.home.com here.
+server {
+    listen {{ uf_mocks_port }} default_server;
+    listen [::]:{{ uf_mocks_port }} default_server;
+    server_name _;
+
+    root {{ uf_mocks_root }};
+    index index.html;
+    autoindex off;
+
+    access_log {{ nginx_access_log | default('/var/log/nginx/access.log') }} main;
+    error_log {{ nginx_error_log | default('/var/log/nginx/error.log') }} warn;
+
+    # A branch is re-exported in place whenever it moves, so always revalidate.
+    add_header Cache-Control "no-cache" always;
+
+    # Half-built exports (.tmp-*, .old-*) and dotfiles stay private.
+    location ~ /\. {
+        deny all;
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
