@@ -1,0 +1,110 @@
+---
+- name: Packages the sync needs
+  ansible.builtin.apt:
+    name: [git, python3, openssh-client, tar]
+    state: present
+
+- name: Sync user
+  ansible.builtin.user:
+    name: "{{ uf_mocks_user }}"
+    system: true
+    home: "{{ uf_mocks_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Sync home, served root and config directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ uf_mocks_home }}", owner: "{{ uf_mocks_user }}", mode: "0750"}
+    - {path: "{{ uf_mocks_home }}/.ssh", owner: "{{ uf_mocks_user }}", mode: "0700"}
+    - {path: "{{ uf_mocks_root }}", owner: "{{ uf_mocks_user }}", mode: "0755"}
+    - {path: /etc/uf-mocks, owner: root, mode: "0755"}
+
+- name: Read-only deploy key for uf-design (generated here, never copied off the Pi)
+  ansible.builtin.command:
+    cmd: ssh-keygen -q -t ed25519 -N "" -C "uf-mocks@{{ inventory_hostname }} (read-only)" -f {{ uf_mocks_deploy_key }}
+    creates: "{{ uf_mocks_deploy_key }}"
+  become: true
+  become_user: "{{ uf_mocks_user }}"
+
+- name: github.com host key
+  ansible.builtin.copy:
+    content: "{{ uf_mocks_github_host_key }}\n"
+    dest: "{{ uf_mocks_home }}/.ssh/known_hosts"
+    owner: "{{ uf_mocks_user }}"
+    group: "{{ uf_mocks_user }}"
+    mode: "0644"
+
+- name: Sync settings
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/uf-mocks/config.json
+    mode: "0644"
+
+- name: Sync script
+  ansible.builtin.copy:
+    src: uf-mocks-sync.py
+    dest: /usr/local/bin/uf-mocks-sync
+    mode: "0755"
+
+- name: Index and compare pages
+  ansible.builtin.template:
+    src: "{{ item }}.html.j2"
+    dest: "{{ uf_mocks_root }}/{{ item }}.html"
+    owner: "{{ uf_mocks_user }}"
+    group: "{{ uf_mocks_user }}"
+    mode: "0644"
+  loop: [index, compare]
+
+- name: Sync service and timer
+  ansible.builtin.template:
+    src: "uf-mocks-sync.{{ item }}.j2"
+    dest: "/etc/systemd/system/uf-mocks-sync.{{ item }}"
+    mode: "0644"
+  loop: [service, timer]
+  notify: Restart uf-mocks timer
+
+- name: Sync timer enabled
+  ansible.builtin.systemd:
+    name: uf-mocks-sync.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Site config
+  ansible.builtin.template:
+    src: uf-mocks.conf.j2
+    dest: /etc/nginx/sites-available/uf-mocks.conf
+    mode: "0644"
+  notify: Reload nginx for uf-mocks
+
+- name: Site enabled
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/uf-mocks.conf
+    dest: /etc/nginx/sites-enabled/uf-mocks.conf
+    state: link
+  notify: Reload nginx for uf-mocks
+
+- name: nginx config is valid
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Deploy key
+  ansible.builtin.slurp:
+    src: "{{ uf_mocks_deploy_key }}.pub"
+  register: uf_mocks_pubkey
+  failed_when: false  # not there yet in a first --check run
+
+- name: Where it is
+  ansible.builtin.debug:
+    msg:
+      - "http://{{ ansible_host }}:{{ uf_mocks_port }}/"
+      - "http://mocks.home.com/ (apps page)"
+      - "Add this as a read-only deploy key on {{ uf_mocks_github_url }} (Settings > Deploy keys):"
+      - "{{ (uf_mocks_pubkey.content | default('')) | b64decode | trim }}"
+      - "Then: sudo systemctl start uf-mocks-sync; journalctl -u uf-mocks-sync -f"

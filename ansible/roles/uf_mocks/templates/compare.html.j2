@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare mocks</title>
+<!-- {{ ansible_managed }}. Two branches' copies of one page, side by side, drawn with main's
+     orbital-mock-kit. -->
+<link rel="stylesheet" href="main/_kit/dist/tokens.css">
+<link rel="stylesheet" href="main/_kit/dist/orbital.css">
+<link rel="stylesheet" href="main/_kit/src/mock.css">
+<style>
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--orb-color-background-canvas, var(--orb-color-background-1)); }
+.ufm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px;
+           border-bottom: 1px solid var(--orb-color-stroke-subtle, var(--orb-color-stroke-1)); }
+.ufm-bar a { color: var(--orb-color-brand-link); }
+#path-wrap { flex: 1 1 360px; }
+#path-wrap > *, .ufm-pane-head > div > * { width: 100%; max-width: none; }
+.ufm-pane-head a { color: var(--orb-color-brand-link); }
+.ufm-panes { flex: 1; display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+.ufm-pane { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--orb-color-stroke-subtle, var(--orb-color-stroke-1)); }
+.ufm-pane-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.ufm-pane-head > div { flex: 1; }
+.ufm-pane iframe { flex: 1; width: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div class="ufm-bar">
+<a href="./">← Design Mocks</a>
+<div id="path-wrap"><orb-input placeholder="products/&lt;slug&gt;/mocks/index.html"></orb-input></div>
+<span id="swap-wrap"><orb-button appearance="secondary" size="small">Swap</orb-button></span>
+</div>
+<div class="ufm-panes">
+<div class="ufm-pane">
+<div class="ufm-pane-head"><div id="a-wrap"><orb-select size="small"></orb-select></div><a id="a-open" target="_blank">Open</a></div>
+<iframe id="a-frame" title="Left branch"></iframe>
+</div>
+<div class="ufm-pane">
+<div class="ufm-pane-head"><div id="b-wrap"><orb-select size="small"></orb-select></div><a id="b-open" target="_blank">Open</a></div>
+<iframe id="b-frame" title="Right branch"></iframe>
+</div>
+</div>
+<script src="branches.js"></script>
+<script type="module">
+import "./main/_kit/src/kit.js";
+
+const $ = id => document.getElementById(id);
+const data = window.UF_MOCKS || {branches: [{branch: 'main', folder: 'main'}]};
+const params = new URLSearchParams(location.search);
+const pick = side => document.querySelector(`#${side}-wrap select`);
+const pathEl = document.querySelector('#path-wrap input');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+function show() {
+    const path = pathEl.value.replace(/^\/+/, '');
+    for (const side of ['a', 'b']) {
+        const url = `${encodeURIComponent(pick(side).value)}/${path}`;
+        if ($(`${side}-frame`).getAttribute('src') !== url) $(`${side}-frame`).setAttribute('src', url);
+        $(`${side}-open`).href = url;
+    }
+    const u = new URL(location.href);
+    u.searchParams.set('a', pick('a').value);
+    u.searchParams.set('b', pick('b').value);
+    u.searchParams.set('p', path);
+    history.replaceState(null, '', u);
+}
+
+for (const side of ['a', 'b']) {
+    const sel = pick(side);
+    sel.innerHTML = data.branches.map(b => `<option value="${esc(b.folder)}">${esc(b.branch)}</option>`).join('');
+    sel.value = params.get(side) || 'main';
+    sel.addEventListener('change', show);
+}
+pathEl.value = params.get('p') || '';
+pathEl.addEventListener('change', show);
+document.querySelector('#swap-wrap button').addEventListener('click', () => {
+    const a = pick('a'), b = pick('b');
+    [a.value, b.value] = [b.value, a.value];
+    show();
+});
+show();
+</script>
+</body>
+</html>

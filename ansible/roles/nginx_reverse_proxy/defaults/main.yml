@@ -59,6 +59,15 @@ nginx_services:
     description: "Series companion for the Harrowtide novels: the Eidolon Sphere setting guide, atlas, characters, adventures, manuscripts and the continuity workshop. Built from the harrowtide repo's main branch."
     logo_url: ""  # Custom site, no logo available
 
+  - name: uf_mocks_home  # not "uf-mocks": that file name belongs to the uf_mocks role
+    subdomain: mocks
+    display_name: "Design Mocks"
+    backend_host: "127.0.0.1"
+    backend_port: 8097  # uf_mocks role (uf_mocks_port), static uf-design pages
+    websocket: false
+    description: "Unified Field design mocks from the uf-design repo: main plus every branch with new commits in the last 30 days, grouped by product so competing designs sit side by side."
+    logo_url: ""  # Custom site, no logo available
+
   - name: prometheus
     subdomain: prometheus
     display_name: "Prometheus"

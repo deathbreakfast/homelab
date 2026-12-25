@@ -34,7 +34,7 @@ PB := cd ansible && $(VENV)/ansible-playbook
 lim = $(if $(LIMIT),--limit $(LIMIT),)$(if $(TAGS), --tags $(TAGS),)
 need_host = $(if $(HOST),,$(error HOST=<name from ansible/inventory/hosts.yml> is required))
 
-.PHONY: setup-guide harrowtide setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
+.PHONY: setup-guide harrowtide mocks setup bootstrap check site control-nodes build-servers build-servers-early workstations pis storage health facts update reboot \
         cleanup repo-sync toolchain swarm cache postgres backup-swarm power bench lint graph
 
 setup:
@@ -55,6 +55,9 @@ setup-guide:
 
 harrowtide:
 	$(PB) playbooks/harrowtide.yml $(lim)
+
+mocks:
+	$(PB) playbooks/uf-mocks.yml $(lim)
 
 control-nodes:
 	$(PB) playbooks/control-nodes.yml $(lim)
