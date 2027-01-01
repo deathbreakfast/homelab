@@ -6,15 +6,26 @@ tmp=$(mktemp "$out.XXXX")
 {
   echo "# HELP homelab_nvme_percentage_used NVMe rated endurance used, percent"
   echo "# TYPE homelab_nvme_percentage_used gauge"
+  # Label every drive by name, model and serial: nvme0/nvme1 can swap between boots.
+  declare -A names=(
+{% for serial, name in (nvme_drive_names | default({})).items() %}
+    [{{ serial | quote }}]={{ name | quote }}
+{% endfor %}
+  )
   for d in /dev/nvme[0-9]; do
     [ -e "$d" ] || continue
     j=$(nvme smart-log -o json "$d" 2>/dev/null) || continue
     n=$(basename "$d")
-    echo "homelab_nvme_percentage_used{device=\"$n\"} $(jq -r '.percent_used // .percentage_used // 0' <<<"$j")"
+    model=$(xargs < "/sys/class/nvme/$n/model" 2>/dev/null)
+    serial=$(xargs < "/sys/class/nvme/$n/serial" 2>/dev/null)
+    bytes=$(( $(cat "/sys/block/${n}n1/size" 2>/dev/null || echo 0) * 512 ))
+    drive=${names[$serial]:-"$model $(numfmt --to=si --round=nearest "$bytes")B"}
+    l="drive=\"$drive\",model=\"$model\",serial=\"$serial\",device=\"$n\""
+    echo "homelab_nvme_percentage_used{$l} $(jq -r '.percent_used // .percentage_used // 0' <<<"$j")"
     # data_units_written counts 512,000-byte units
-    echo "homelab_nvme_bytes_written_total{device=\"$n\"} $(jq -r '(.data_units_written // 0) * 512000' <<<"$j")"
-    echo "homelab_nvme_critical_warning{device=\"$n\"} $(jq -r '.critical_warning // 0 | if type=="object" then .value // 0 else . end' <<<"$j")"
-    echo "homelab_nvme_temperature_celsius{device=\"$n\"} $(jq -r '((.temperature // 273) - 273)' <<<"$j")"
+    echo "homelab_nvme_bytes_written_total{$l} $(jq -r '(.data_units_written // 0) * 512000' <<<"$j")"
+    echo "homelab_nvme_critical_warning{$l} $(jq -r '.critical_warning // 0 | if type=="object" then .value // 0 else . end' <<<"$j")"
+    echo "homelab_nvme_temperature_celsius{$l} $(jq -r '((.temperature // 273) - 273)' <<<"$j")"
   done
 {% if inventory_hostname in (groups['build_servers'] | default([])) + (groups['swarm_workers'] | default([])) + (groups['swarm_orchestrator'] | default([])) %}
   uid=$(id -u {{ admin_user }})

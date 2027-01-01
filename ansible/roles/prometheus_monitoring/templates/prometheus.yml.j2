@@ -1,3 +1,6 @@
+# Managed by Ansible (prometheus_monitoring). Targets come from the inventory:
+# a host commented out there is not scraped. See defaults/main.yml.
+{% set hub = groups['monitoring_hub'] | default([]) %}
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -16,149 +19,80 @@ scrape_configs:
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:{{ prometheus_port }}']
+        labels:
+          instance: '{{ hub | first | default("hub") }}'
 
-  # Node Exporter for system metrics
+  # Raspberry Pis: node-exporter container
   - job_name: 'node-exporter'
     static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:{{ target.node_exporter_port }}']
+{% for h in groups[monitoring_pi_group] | default([]) %}
+      - targets: ['{{ hostvars[h].ansible_host | default(h) }}:{{ node_exporter_port }}']
         labels:
-          instance: '{{ target.name }}'
-          job: 'node-exporter'
+          instance: '{{ h }}'
+{% else %}
+      []
 {% endfor %}
 
-  # Docker metrics
-  - job_name: 'docker'
+  # Containers on the hub (cAdvisor)
+  - job_name: 'cadvisor'
     static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:{{ target.docker_exporter_port }}']
+{% for h in hub %}
+      - targets: ['{{ hostvars[h].ansible_host | default(h) }}:{{ cadvisor_port }}']
         labels:
-          instance: '{{ target.name }}'
-          job: 'docker'
+          instance: '{{ h }}'
 {% endfor %}
+    metric_relabel_configs:
+      # Keep the per-container series the dashboard uses; drop the rest to spare the Pi.
+      - source_labels: [__name__]
+        regex: 'container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_usage_bytes|spec_memory_limit_bytes|network_receive_bytes_total|network_transmit_bytes_total|last_seen|start_time_seconds|oom_events_total)|machine_.*|cadvisor_version_info'
+        action: keep
 
-  # Loki metrics (if available)
+  # Loki on the hub
   - job_name: 'loki'
     static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:3100']
+{% for h in hub %}
+      - targets: ['{{ hostvars[h].ansible_host | default(h) }}:3100']
         labels:
-          instance: '{{ target.name }}'
-          job: 'loki'
+          instance: '{{ h }}'
 {% endfor %}
 
-  # Paperless availability monitoring
-  - job_name: 'paperless'
-    metrics_path: /probe
-    params:
-      module: [http_2xx]
-    static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:8000']
-        labels:
-          instance: '{{ target.name }}'
-          job: 'paperless'
-{% endfor %}
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: blackbox-exporter:9115
-
-  # Backup metrics
+  # Backup metrics (Paperless local and cloud copies), exported on the hub
   - job_name: 'backup-exporter'
+    scrape_interval: 60s
+    scrape_timeout: 30s
     static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:{{ backup_exporter_port }}']
+{% for h in hub %}
+      - targets: ['{{ hostvars[h].ansible_host | default(h) }}:{{ backup_exporter_port }}']
         labels:
-          instance: '{{ target.name }}'
-          job: 'backup-exporter'
+          instance: '{{ h }}'
 {% endfor %}
 
-  # Paperless GPT availability monitoring
-  - job_name: 'paperless-gpt'
+  # HTTP availability probes (blackbox exporter). One job per service; `instance` is the
+  # inventory host, `target` the URL probed.
+{% for p in monitoring_http_probes %}
+  - job_name: '{{ p.job }}'
     metrics_path: /probe
     params:
       module: [http_2xx]
     static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:8080']
+{% for h in groups[p.group] | default([]) %}
+      - targets: ['http://{{ hostvars[h].ansible_host | default(h) }}:{{ p.port }}{{ p.path | default("/") }}']
         labels:
-          instance: '{{ target.name }}'
-          job: 'paperless-gpt'
+          instance: '{{ h }}'
+{% else %}
+      []
 {% endfor %}
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
       - source_labels: [__param_target]
-        target_label: instance
+        target_label: target
       - target_label: __address__
-        replacement: blackbox-exporter:9115
-
-  # Houselights availability monitoring
-  - job_name: 'houselights'
-    metrics_path: /probe
-    params:
-      module: [http_2xx]
-    static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:8070']
-        labels:
-          instance: '{{ target.name }}'
-          job: 'houselights'
+        replacement: blackbox-exporter:{{ blackbox_exporter_port }}
 {% endfor %}
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: blackbox-exporter:9115
 
-  # Math Helper backend availability monitoring
-  - job_name: 'math-helper-backend'
-    metrics_path: /probe
-    params:
-      module: [http_2xx]
-    static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:5004']
-        labels:
-          instance: '{{ target.name }}'
-          job: 'math-helper-backend'
-{% endfor %}
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: blackbox-exporter:9115
-
-  # Math Helper frontend availability monitoring
-  - job_name: 'math-helper-frontend'
-    metrics_path: /probe
-    params:
-      module: [http_2xx]
-    static_configs:
-{% for target in monitoring_targets %}
-      - targets: ['{{ target.host }}:5003']
-        labels:
-          instance: '{{ target.name }}'
-          job: 'math-helper-frontend'
-{% endfor %}
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: __param_target
-      - source_labels: [__param_target]
-        target_label: instance
-      - target_label: __address__
-        replacement: blackbox-exporter:9115
-
-  # Ubuntu x86 build hosts and workstations (inventory group linux_x86). node_exporter
-  # carries the textfile metrics too: NVMe wear, swarm disk and container counts.
+  # Ubuntu x86 machines (inventory group linux_x86). node_exporter carries the textfile
+  # metrics too: NVMe wear, swarm disk and container counts.
   - job_name: 'build-hosts'
     static_configs:
 {% for h in groups['linux_x86'] | default([]) %}

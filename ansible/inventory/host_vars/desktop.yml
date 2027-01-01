@@ -14,6 +14,11 @@ hardware_notes: >-
   Alienware Aurora R12 (BIOS 1.1.2), i7-11700KF, 32 GB, RTX 2080 Ti. Ubuntu on the
   2 TB NVMe (X16 SSD, was WSL's J:); Windows on the 512 GB Micron 2300 NVMe.
 
+# Names for the NVMe drives in Grafana and alerts, keyed by serial (nvme0/nvme1 swap between boots).
+nvme_drive_names:
+  KT000000000000003772: "X16 2 TB (Ubuntu)"
+  21062D336F7C: "Micron 2300 512 GB (Windows)"
+
 # Windows drives, shared with Ubuntu. GUIDs from Get-Partition in Windows.
 dual_boot_ntfs_mounts:
   - {partuuid: 599f5abc-295c-4ef1-9857-b209b682138d, path: /mnt/c, label: "Windows (C:)", readonly: true}

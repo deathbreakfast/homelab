@@ -23,10 +23,12 @@
     status_code: [200, 404]
   register: dashboard_search
   ignore_errors: true
+  check_mode: false   # read-only GET, so check mode can see what would change
 
 - name: Filter dashboards to exact title matches only
   set_fact:
-    matching_dashboards: "{{ dashboard_search.json | default([]) | selectattr('title', 'equalto', dashboard_title) | list }}"
+    # Same title under a different uid: a copy from before dashboards had fixed uids.
+    matching_dashboards: "{{ dashboard_search.json | default([]) | selectattr('title', 'equalto', dashboard_title) | rejectattr('uid', 'equalto', dashboard_json.dashboard.uid | default('')) | list }}"
   when:
     - dashboard_search.status == 200
     - dashboard_search.json is defined
@@ -55,7 +57,7 @@
     headers:
       Content-Type: "application/json"
       Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
-    body: "{{ dashboard_json }}"
+    body: "{{ dashboard_json | combine({'overwrite': true}) }}"
     status_code: [200, 201]
   register: dashboard_upload
   ignore_errors: true
@@ -69,12 +71,12 @@
     status_code: [200]
   register: user_preferences
   when:
-    - dashboard_title == "Homelab System Monitoring"
-    - dashboard_upload.status in [200, 201]
+    - dashboard_title == monitoring_home_dashboard
+    - dashboard_upload.status | default(0) in [200, 201]
     - dashboard_upload.json.dashboard.uid is defined
   ignore_errors: true
 
-- name: Set dashboard as homepage if it's Homelab System Monitoring
+- name: Set this dashboard as the homepage
   uri:
     url: "{{ grafana_url }}/api/user/preferences"
     method: PUT
@@ -85,8 +87,8 @@
     body: "{{ (user_preferences.json | default({})) | combine({'homeDashboardId': dashboard_upload.json.dashboard.id, 'homeDashboardUID': dashboard_upload.json.dashboard.uid}) }}"
     status_code: [200]
   when:
-    - dashboard_title == "Homelab System Monitoring"
-    - dashboard_upload.status in [200, 201]
+    - dashboard_title == monitoring_home_dashboard
+    - dashboard_upload.status | default(0) in [200, 201]
     - dashboard_upload.json.dashboard.uid is defined
     - dashboard_upload.json.dashboard.id is defined
     - user_preferences is defined

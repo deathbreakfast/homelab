@@ -2,7 +2,11 @@
   "dashboard": {
     "id": null,
     "title": "Homelab System Monitoring",
-    "tags": ["homelab", "system", "monitoring"],
+    "tags": [
+      "homelab",
+      "system",
+      "monitoring"
+    ],
     "style": "dark",
     "timezone": "browser",
     "refresh": "30s",
@@ -29,14 +33,28 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 70},
-                {"color": "red", "value": 90}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 70
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
               ]
             }
           }
         },
-        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 0,
+          "y": 0
+        }
       },
       {
         "id": 2,
@@ -56,14 +74,28 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 80},
-                {"color": "red", "value": 95}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 80
+                },
+                {
+                  "color": "red",
+                  "value": 95
+                }
               ]
             }
           }
         },
-        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 6,
+          "y": 0
+        }
       },
       {
         "id": 3,
@@ -83,9 +115,18 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 75},
-                {"color": "red", "value": 90}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 75
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
               ]
             },
             "mappings": [],
@@ -97,7 +138,9 @@
         "options": {
           "reduceOptions": {
             "values": false,
-            "calcs": ["lastNotNull"],
+            "calcs": [
+              "lastNotNull"
+            ],
             "fields": ""
           },
           "orientation": "auto",
@@ -106,7 +149,12 @@
           "graphMode": "area",
           "justifyMode": "auto"
         },
-        "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 12,
+          "y": 0
+        }
       },
       {
         "id": 4,
@@ -140,7 +188,9 @@
         "options": {
           "reduceOptions": {
             "values": false,
-            "calcs": ["lastNotNull"],
+            "calcs": [
+              "lastNotNull"
+            ],
             "fields": ""
           },
           "orientation": "auto",
@@ -149,7 +199,12 @@
           "graphMode": "area",
           "justifyMode": "auto"
         },
-        "gridPos": {"h": 8, "w": 6, "x": 18, "y": 0}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 18,
+          "y": 0
+        }
       },
       {
         "id": 5,
@@ -169,7 +224,12 @@
             "max": 100
           }
         },
-        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        }
       },
       {
         "id": 6,
@@ -189,7 +249,12 @@
             "max": 100
           }
         },
-        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        }
       },
       {
         "id": 7,
@@ -209,14 +274,28 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 75},
-                {"color": "red", "value": 90}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 75
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
               ]
             }
           }
         },
-        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 16
+        }
       },
       {
         "id": 8,
@@ -262,7 +341,10 @@
           },
           "overrides": [
             {
-              "matcher": {"id": "byName", "options": "Usage %"},
+              "matcher": {
+                "id": "byName",
+                "options": "Usage %"
+              },
               "properties": [
                 {
                   "id": "unit",
@@ -281,7 +363,12 @@
             }
           ]
         },
-        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 16
+        }
       },
       {
         "id": 9,
@@ -301,9 +388,18 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 75},
-                {"color": "red", "value": 90}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 75
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
               ]
             }
           }
@@ -313,7 +409,12 @@
           "displayMode": "gradient",
           "showUnfilled": true
         },
-        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 24
+        }
       },
       {
         "id": 10,
@@ -341,7 +442,12 @@
             "unit": "short"
           }
         },
-        "gridPos": {"h": 8, "w": 6, "x": 12, "y": 24}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 12,
+          "y": 24
+        }
       },
       {
         "id": 11,
@@ -364,7 +470,12 @@
             "unit": "Bps"
           }
         },
-        "gridPos": {"h": 8, "w": 6, "x": 18, "y": 24}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 18,
+          "y": 24
+        }
       },
       {
         "id": 12,
@@ -384,9 +495,18 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 70},
-                {"color": "red", "value": 90}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 70
+                },
+                {
+                  "color": "red",
+                  "value": 90
+                }
               ]
             }
           }
@@ -394,7 +514,9 @@
         "options": {
           "reduceOptions": {
             "values": false,
-            "calcs": ["lastNotNull"],
+            "calcs": [
+              "lastNotNull"
+            ],
             "fields": ""
           },
           "orientation": "auto",
@@ -403,7 +525,12 @@
           "graphMode": "area",
           "justifyMode": "auto"
         },
-        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 32}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 0,
+          "y": 32
+        }
       },
       {
         "id": 13,
@@ -423,9 +550,18 @@
             "max": 100,
             "thresholds": {
               "steps": [
-                {"color": "green", "value": null},
-                {"color": "yellow", "value": 80},
-                {"color": "red", "value": 95}
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "yellow",
+                  "value": 80
+                },
+                {
+                  "color": "red",
+                  "value": 95
+                }
               ]
             }
           }
@@ -433,7 +569,9 @@
         "options": {
           "reduceOptions": {
             "values": false,
-            "calcs": ["lastNotNull"],
+            "calcs": [
+              "lastNotNull"
+            ],
             "fields": ""
           },
           "orientation": "auto",
@@ -442,7 +580,12 @@
           "graphMode": "area",
           "justifyMode": "auto"
         },
-        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 32}
+        "gridPos": {
+          "h": 8,
+          "w": 6,
+          "x": 6,
+          "y": 32
+        }
       },
       {
         "id": 14,
@@ -462,7 +605,12 @@
             "max": 100
           }
         },
-        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 32
+        }
       },
       {
         "id": 15,
@@ -500,9 +648,14 @@
             "unit": "bytes"
           }
         },
-        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 40}
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 40
+        }
       }
-    ]
+    ],
+    "uid": "homelab-system"
   }
 }
-

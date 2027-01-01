@@ -1,6 +1,12 @@
 ---
 # Grafana Loki Stack Configuration
 
+# Image versions, pinned (the versions running on rpi4b-01 on 2026-12-19). Bump them on purpose.
+logging_images:
+  loki: grafana/loki:3.6.2
+  promtail: grafana/promtail:3.6.2
+  grafana: grafana/grafana:12.3.0
+
 # Loki Configuration
 loki_enabled: true
 loki_port: 3100

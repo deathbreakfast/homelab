@@ -30,8 +30,8 @@
     state: restarted
   become_user: "{{ ansible_user }}"
 
-- name: restart docker-exporter
+- name: restart cadvisor
   community.docker.docker_container:
-    name: docker-exporter
+    name: cadvisor
     state: restarted
   become_user: "{{ ansible_user }}"

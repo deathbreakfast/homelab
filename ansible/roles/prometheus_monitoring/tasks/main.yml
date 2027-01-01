@@ -1,27 +1,4 @@
 ---
-- name: Initialize empty monitoring targets list
-  set_fact:
-    _monitoring_targets_dynamic: []
-  when: monitoring_targets is not defined or monitoring_targets | length == 0
-
-- name: Build dynamic monitoring targets from inventory
-  set_fact:
-    _monitoring_targets_dynamic: "{{ _monitoring_targets_dynamic + [{
-      'name': hostname,
-      'host': hostvars[hostname]['ansible_host'] | default(hostname),
-      'node_exporter_port': hostvars[hostname]['monitoring_node_exporter_port'] | default(node_exporter_port),
-      'docker_exporter_port': hostvars[hostname]['monitoring_docker_exporter_port'] | default(docker_exporter_port)
-    }] }}"
-  loop: "{{ groups['all'] }}"
-  loop_control:
-    loop_var: hostname
-  when: monitoring_targets is not defined or monitoring_targets | length == 0
-
-- name: Set monitoring targets from dynamically built list
-  set_fact:
-    monitoring_targets: "{{ _monitoring_targets_dynamic }}"
-  when: monitoring_targets is not defined or monitoring_targets | length == 0
-
 - name: Create Prometheus directories
   file:
     path: "{{ item }}"
@@ -125,6 +102,14 @@
   become_user: "{{ ansible_user }}"
   when: prometheus_enabled or alertmanager_enabled
 
+# Never use --remove-orphans here: the monitoring and logging compose files share /home/pi, so
+# compose treats Grafana, Loki and Promtail as orphans and deletes them.
+- name: Remove the retired docker-exporter container
+  community.docker.docker_container:
+    name: docker-exporter
+    state: absent
+  when: cadvisor_enabled
+
 - name: Start monitoring stack
   shell: |
     cd /home/{{ ansible_user }}
@@ -186,37 +171,32 @@
   ignore_errors: true
   when: prometheus_enabled
 
-- name: Deploy system monitoring dashboard to Grafana
+- name: Deploy Grafana dashboards
   include_tasks: deploy-dashboard.yml
   vars:
-    dashboard_file: "{{ role_path }}/templates/system-dashboard.json"
+    dashboard_file: "{{ role_path }}/templates/{{ item }}"
     grafana_url: "http://localhost:3000"
+  loop: "{{ monitoring_dashboards }}"
   when: prometheus_enabled
 
-- name: Deploy Paperless monitoring dashboard to Grafana
-  include_tasks: deploy-dashboard.yml
-  vars:
-    dashboard_file: "{{ role_path }}/templates/paperless-dashboard.json"
-    grafana_url: "http://localhost:3000"
+- name: Find retired dashboards in Grafana
+  uri:
+    url: "http://localhost:3000/api/search?type=dash-db&query={{ item | urlencode }}"
+    headers:
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+  register: retired_dashboard_search
+  check_mode: false   # read-only GET
+  loop: "{{ monitoring_retired_dashboards }}"
   when: prometheus_enabled
 
-- name: Deploy Paperless GPT monitoring dashboard to Grafana
-  include_tasks: deploy-dashboard.yml
-  vars:
-    dashboard_file: "{{ role_path }}/templates/paperless-gpt-dashboard.json"
-    grafana_url: "http://localhost:3000"
-  when: prometheus_enabled
-
-- name: Deploy Houselights monitoring dashboard to Grafana
-  include_tasks: deploy-dashboard.yml
-  vars:
-    dashboard_file: "{{ role_path }}/templates/houselights-dashboard.json"
-    grafana_url: "http://localhost:3000"
-  when: prometheus_enabled
-
-- name: Deploy Math Helper monitoring dashboard to Grafana
-  include_tasks: deploy-dashboard.yml
-  vars:
-    dashboard_file: "{{ role_path }}/templates/math-helper-dashboard.json"
-    grafana_url: "http://localhost:3000"
+- name: Remove retired dashboards from Grafana
+  uri:
+    url: "http://localhost:3000/api/dashboards/uid/{{ item.uid }}"
+    method: DELETE
+    headers:
+      Authorization: "Basic {{ (grafana_admin_user + ':' + grafana_admin_password) | b64encode }}"
+    status_code: [200, 404]
+  loop: "{{ retired_dashboard_search.results | default([]) | selectattr('json', 'defined') | map(attribute='json') | flatten | selectattr('title', 'in', monitoring_retired_dashboards) | list }}"
+  loop_control:
+    label: "{{ item.title }}"
   when: prometheus_enabled

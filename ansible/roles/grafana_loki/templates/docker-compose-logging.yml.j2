@@ -9,7 +9,7 @@ networks:
 services:
 {% if loki_enabled %}
   loki:
-    image: grafana/loki:latest
+    image: {{ logging_images.loki }}
     container_name: loki
     restart: unless-stopped
     ports:
@@ -32,7 +32,7 @@ services:
 
 {% if promtail_enabled %}
   promtail:
-    image: grafana/promtail:latest
+    image: {{ logging_images.promtail }}
     container_name: promtail
     restart: unless-stopped
     volumes:
@@ -57,7 +57,7 @@ services:
 
 {% if grafana_enabled %}
   grafana:
-    image: grafana/grafana:latest
+    image: {{ logging_images.grafana }}
     container_name: grafana
     restart: unless-stopped
     ports:
