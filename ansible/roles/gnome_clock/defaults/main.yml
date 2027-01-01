@@ -1,0 +1,4 @@
+---
+# '12h' or '24h'. Applies to the top-bar clock in every user's session and on the
+# GDM login screen. The timezone itself is set by the base role (homelab_timezone).
+gnome_clock_format: "12h"
