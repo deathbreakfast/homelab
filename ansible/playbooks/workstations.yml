@@ -7,6 +7,7 @@
   become: true
   roles:
     - {role: base, tags: [base]}
+    - {role: gnome_clock, tags: [clock]}
     - {role: ssh_hardening, tags: [ssh]}
     - {role: users, tags: [users]}
     - {role: docker_engine, tags: [docker]}
