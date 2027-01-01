@@ -1,0 +1,9 @@
+---
+# GNOME's built-in screenshot tool, on extra shortcuts. Both copy the image to the
+# clipboard and save it to ~/Pictures/Screenshots. The stock Print keys stay bound.
+#
+# Instant shot of the whole screen (GNOME's "screenshot" action).
+gnome_screenshot_full_keys: ["<Shift>Print", "<Primary><Super>s"]
+# GNOME's screenshot picker, opened on area selection: drag a box, then Enter
+# (or the capture button) to copy it (GNOME's "show-screenshot-ui" action).
+gnome_screenshot_area_keys: ["Print", "<Primary><Super>x"]

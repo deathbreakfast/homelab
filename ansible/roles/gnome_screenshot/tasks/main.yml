@@ -1,0 +1,80 @@
+---
+# Screenshot shortcuts for GNOME's own screenshot tool, set system-wide through a dconf
+# database so it needs no logged-in session, plus the admin user's own value. Same
+# approach as gnome_clock; either role works without the other.
+
+- name: Check for GNOME/GDM
+  ansible.builtin.stat:
+    path: /etc/gdm3
+  register: gnome_screenshot_gdm
+
+- name: GNOME screenshot shortcuts (only where GDM is installed)
+  when: gnome_screenshot_gdm.stat.exists
+  block:
+    # Ubuntu ships no /etc/dconf/profile/user; create it (or extend one that exists)
+    # so user sessions also read the "local" system database.
+    - name: User dconf profile reads the user's own database first
+      ansible.builtin.lineinfile:
+        path: /etc/dconf/profile/user
+        line: user-db:user
+        insertbefore: BOF
+        create: true
+        mode: "0644"
+      notify: Update dconf
+
+    - name: User dconf profile reads the local system database
+      ansible.builtin.lineinfile:
+        path: /etc/dconf/profile/user
+        line: system-db:local
+        insertafter: '^user-db:user'
+        create: true
+        mode: "0644"
+      notify: Update dconf
+
+    - name: Keyfile directory
+      ansible.builtin.file:
+        path: /etc/dconf/db/local.d
+        state: directory
+        mode: "0755"
+
+    - name: Default screenshot shortcuts for every user
+      community.general.ini_file:
+        path: /etc/dconf/db/local.d/00-homelab-screenshot
+        section: org/gnome/shell/keybindings
+        option: "{{ item.key }}"
+        value: "{{ item.binding | to_json }}"
+        no_extra_spaces: true
+        mode: "0644"
+      loop:
+        - {key: screenshot, binding: "{{ gnome_screenshot_full_keys }}"}
+        - {key: show-screenshot-ui, binding: "{{ gnome_screenshot_area_keys }}"}
+      loop_control:
+        label: "{{ item.key }}"
+      notify: Update dconf
+
+    # A per-user value beats the system default, so set the admin user's too. Only
+    # possible while they have a session bus; skipped (not failed) when nobody is logged in.
+    - name: Look up the admin user's uid
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ admin_user }}"
+
+    - name: Admin user's session bus
+      ansible.builtin.stat:
+        path: "/run/user/{{ getent_passwd[admin_user][1] }}/bus"
+      register: gnome_screenshot_bus
+
+    - name: Admin user's screenshot shortcuts
+      ansible.builtin.command:
+        argv: [gsettings, set, org.gnome.shell.keybindings, "{{ item.key }}", "{{ item.binding | to_json }}"]
+      become: true
+      become_user: "{{ admin_user }}"
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path={{ gnome_screenshot_bus.stat.path }}"
+      loop:
+        - {key: screenshot, binding: "{{ gnome_screenshot_full_keys }}"}
+        - {key: show-screenshot-ui, binding: "{{ gnome_screenshot_area_keys }}"}
+      loop_control:
+        label: "{{ item.key }}"
+      when: gnome_screenshot_bus.stat.exists
+      changed_when: false
