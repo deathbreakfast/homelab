@@ -1,3 +1,6 @@
 ---
 monitoring_promtail: true            # ship the journal to Loki on the hub (via Grafana Alloy)
 monitoring_textfile_dir: /var/lib/prometheus/node-exporter
+# NVMe serial -> the name dashboards and alerts show (set per host in host_vars).
+# Drives not listed are named "<model> <size>".
+nvme_drive_names: {}

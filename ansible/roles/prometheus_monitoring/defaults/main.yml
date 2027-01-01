@@ -14,9 +14,12 @@ prometheus_cpu_limit: "0.5"
 node_exporter_enabled: true
 node_exporter_port: 9100
 
-# Docker Exporter Configuration
-docker_exporter_enabled: true
-docker_exporter_port: 9323
+# Container metrics (cAdvisor). Replaces the old "docker-exporter", which ran node_exporter
+# with docker flags it doesn't have and never started.
+cadvisor_enabled: true
+cadvisor_port: 9323            # the port the old docker-exporter had, so the firewall needs no change
+cadvisor_memory_limit: "256m"
+cadvisor_cpu_limit: "0.3"
 
 # Blackbox Exporter Configuration
 blackbox_exporter_enabled: true
@@ -43,13 +46,43 @@ grafana_admin_user: "admin"
 grafana_admin_password: "{{ vault_grafana_admin_password | default('admin') }}"
 grafana_alerting_enabled: true
 
-# Monitoring targets
-monitoring_targets:
-  - name: "rpi4b-01"
-    host: "192.168.1.51"
-    node_exporter_port: 9100
-    docker_exporter_port: 9323
-  - name: "houselights"
-    host: "192.168.1.121"
-    node_exporter_port: 9100
-    docker_exporter_port: 9323
+# Image versions, pinned so a redeploy never upgrades anything by surprise.
+# These were the versions running on rpi4b-01 on 2026-12-19. Bump them on purpose.
+monitoring_images:
+  prometheus: prom/prometheus:v3.8.0
+  alertmanager: prom/alertmanager:v0.29.0
+  node_exporter: prom/node-exporter:v1.10.2
+  blackbox_exporter: prom/blackbox-exporter:v0.28.0
+  cadvisor: ghcr.io/google/cadvisor:0.57.0
+  python: python:3.11-alpine
+
+# Scrape targets come from the inventory, so a host that is commented out there (houselights,
+# offline until its replacement arrives) is not scraped, and comes back when it is uncommented.
+#   monitoring_pi_group:  Pis that run the node-exporter container (job "node-exporter")
+#   linux_x86:            Ubuntu machines running monitoring_agent (job "build-hosts")
+#   monitoring_hub:       the hub itself (Loki, cAdvisor, backup exporter)
+monitoring_pi_group: raspberry_pis
+
+# HTTP availability probes through the blackbox exporter. Each entry probes `port` (and `path`)
+# on every host in `group`. Retired: math-helper (removed 2026-12-19).
+monitoring_http_probes:
+  - {job: paperless, group: paperless_hosts, port: 8000, path: /}
+  - {job: paperless-gpt, group: paperless_hosts, port: 8080, path: /}
+  - {job: houselights, group: houselights_hosts, port: 8070, path: /}
+  - {job: grafana, group: monitoring_hub, port: 3000, path: /api/health}
+  - {job: setup-guide, group: monitoring_hub, port: 8095, path: /}
+  - {job: home-assistant, group: appliances, port: 8123, path: /}
+
+# Grafana dashboards (files in templates/). Each has a fixed uid, so links stay valid across redeploys.
+monitoring_dashboards:
+  - homelab-overview-dashboard.json
+  - system-dashboard.json
+  - software-dashboard.json
+  - paperless-dashboard.json
+  - paperless-gpt-dashboard.json
+  # - houselights-dashboard.json   # houselights is offline; add back with its replacement
+monitoring_home_dashboard: "Homelab Overview"
+# Removed from Grafana on deploy, by title.
+monitoring_retired_dashboards:
+  - Math Helper Monitoring
+  - Houselights Monitoring

@@ -1,4 +1,5 @@
-# Managed by Ansible (prometheus_monitoring role). Alerts for the build hosts.
+# Managed by Ansible (prometheus_monitoring role). Alerts for the whole homelab.
+# Delivery: Alertmanager's receiver is still a placeholder (Magnon task homelab:adhoc:alert-receiver).
 groups:
   - name: build-hosts
     rules:
@@ -24,12 +25,12 @@ groups:
         expr: homelab_nvme_percentage_used > 80
         labels: {severity: warning}
         annotations:
-          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.device {{ '}}' }}: {{ '{{' }} $value {{ '}}' }}% of rated endurance used"
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.drive {{ '}}' }}: {{ '{{' }} $value {{ '}}' }}% of rated endurance used"
       - alert: NvmeCriticalWarning
         expr: homelab_nvme_critical_warning > 0
         labels: {severity: critical}
         annotations:
-          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.device {{ '}}' }} reports a critical warning"
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }} {{ '{{' }} $labels.drive {{ '}}' }} reports a critical warning"
       - alert: OomKills
         expr: increase(node_vmstat_oom_kill{job="build-hosts"}[15m]) > 0
         labels: {severity: warning}
@@ -47,3 +48,73 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: "{{ '{{' }} $labels.instance {{ '}}' }}: tachyon-swarm is enabled but not running"
+
+  - name: hub
+    rules:
+      # Always firing. Once a receiver exists, route it to an external heartbeat so a dead hub is noticed.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none}
+        annotations:
+          summary: "Alerting pipeline is alive"
+      - alert: TargetDown
+        expr: up{job=~"node-exporter|cadvisor|loki|backup-exporter|prometheus"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $labels.job {{ '}}' }} on {{ '{{' }} $labels.instance {{ '}}' }} is not answering"
+      - alert: ServiceDown
+        expr: probe_success == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ '{{' }} $labels.job {{ '}}' }} on {{ '{{' }} $labels.instance {{ '}}' }} fails its HTTP check ({{ '{{' }} $labels.target {{ '}}' }})"
+      - alert: PiDiskFilling
+        expr: 1 - node_filesystem_avail_bytes{job="node-exporter", fstype=~"ext4|vfat"} / node_filesystem_size_bytes{job="node-exporter", fstype=~"ext4|vfat"} > 0.85
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: {{ '{{' }} $labels.mountpoint {{ '}}' }} is {{ '{{' }} $value | humanizePercentage {{ '}}' }} full"
+      - alert: PiMemoryLow
+        expr: node_memory_MemAvailable_bytes{job="node-exporter"} / node_memory_MemTotal_bytes{job="node-exporter"} < 0.10
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: under 10% of memory available"
+      - alert: PiSwapping
+        expr: 1 - node_memory_SwapFree_bytes{job="node-exporter"} / node_memory_SwapTotal_bytes{job="node-exporter"} > 0.5
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: over half of swap in use (the Pi hung like this on 2026-12-19)"
+      - alert: PiHot
+        expr: max by (instance) (node_thermal_zone_temp{job="node-exporter"}) > 75
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: CPU at {{ '{{' }} $value {{ '}}' }} °C (throttling starts at 80)"
+      - alert: OomKillsPi
+        expr: increase(node_vmstat_oom_kill{job="node-exporter"}[15m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ '{{' }} $labels.instance {{ '}}' }}: the kernel killed a process for memory"
+  - name: backups
+    rules:
+      - alert: BackupLocalStale
+        expr: backup_latest_local_age_hours > 26
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Newest local Paperless backup is {{ '{{' }} $value | humanize {{ '}}' }} hours old"
+      - alert: BackupCloudStale
+        expr: backup_latest_cloud_age_hours > 26
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "Newest off-site Paperless backup is {{ '{{' }} $value | humanize {{ '}}' }} hours old"
+      - alert: BackupCloudFailing
+        expr: backup_cloud_success == 0
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: "The off-site Paperless backup is failing"

@@ -7,7 +7,7 @@ networks:
 services:
 {% if prometheus_enabled %}
   prometheus:
-    image: prom/prometheus:latest
+    image: {{ monitoring_images.prometheus }}
     container_name: prometheus
     restart: unless-stopped
     ports:
@@ -35,7 +35,7 @@ services:
 
 {% if alertmanager_enabled %}
   alertmanager:
-    image: prom/alertmanager:latest
+    image: {{ monitoring_images.alertmanager }}
     container_name: alertmanager
     restart: unless-stopped
     ports:
@@ -60,7 +60,7 @@ services:
 
 {% if node_exporter_enabled %}
   node-exporter:
-    image: prom/node-exporter:latest
+    image: {{ monitoring_images.node_exporter }}
     container_name: node-exporter
     restart: unless-stopped
     ports:
@@ -79,30 +79,40 @@ services:
       - monitoring
 {% endif %}
 
-{% if docker_exporter_enabled %}
-  docker-exporter:
-    image: prom/node-exporter:latest
-    container_name: docker-exporter
+{% if cadvisor_enabled %}
+  # Per-container CPU, memory and network. Needs root and read-only host mounts.
+  cadvisor:
+    image: {{ monitoring_images.cadvisor }}
+    container_name: cadvisor
     restart: unless-stopped
+    privileged: true
     ports:
-      - "{{ docker_exporter_port }}:{{ docker_exporter_port }}"
+      - "{{ cadvisor_port }}:8080"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices:
+      - /dev/kmsg
     command:
-      - '--collector.docker'
-      - '--collector.docker.containers'
-      - '--collector.docker.containers.running'
-      - '--collector.docker.containers.stopped'
-      - '--collector.docker.images'
-      - '--collector.docker.info'
-    user: "1001:1001"
+      - '--housekeeping_interval=30s'
+      - '--docker_only=true'
+      - '--store_container_labels=false'
+      - '--disable_metrics=advtcp,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,percpu,perf_event,process,referenced_memory,resctrl,sched,tcp,udp'
     networks:
       - monitoring
+    deploy:
+      resources:
+        limits:
+          memory: {{ cadvisor_memory_limit }}
+          cpus: '{{ cadvisor_cpu_limit }}'
 {% endif %}
 
 {% if blackbox_exporter_enabled %}
   blackbox-exporter:
-    image: prom/blackbox-exporter:latest
+    image: {{ monitoring_images.blackbox_exporter }}
     container_name: blackbox-exporter
     restart: unless-stopped
     ports:
@@ -118,7 +128,7 @@ services:
 
 {% if backup_exporter_enabled %}
   backup-exporter:
-    image: python:3.11-alpine
+    image: {{ monitoring_images.python }}
     container_name: backup-exporter
     restart: unless-stopped
     ports:
