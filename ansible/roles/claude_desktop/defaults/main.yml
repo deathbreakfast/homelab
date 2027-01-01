@@ -1,0 +1,5 @@
+---
+# The Claude desktop app from Anthropic's apt repo. "latest" upgrades it on every run;
+# between runs unattended-upgrades picks up new releases daily (see the last task).
+claude_desktop_state: latest
+claude_desktop_unattended_upgrades: true
