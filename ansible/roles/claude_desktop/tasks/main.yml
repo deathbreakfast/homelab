@@ -1,0 +1,53 @@
+---
+# The claude-desktop package owns its apt source and signing key: its maintainer
+# scripts rewrite both on upgrade (and /etc/default/claude-desktop can opt out). So the
+# role only bootstraps them on a machine that has neither (force: false), with the same
+# paths and contents the package writes, and then leaves them to the package.
+# Key fingerprint: 31DD DE24 DDFA B679 F42D  7BD2 BAA9 29FF 1A7E CACE
+# (Anthropic Claude Code Release Signing).
+
+- name: Anthropic signing key (bootstrap only; the package updates it)
+  ansible.builtin.copy:
+    src: claude-desktop-archive-keyring.asc
+    dest: /usr/share/keyrings/claude-desktop-archive-keyring.asc
+    mode: "0644"
+    force: false
+
+- name: Anthropic apt source (bootstrap only; the package updates it)
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/claude-desktop.list
+    content: |
+      ### Managed by the claude-desktop package.
+      ### Set CLAUDE_DESKTOP_ADD_REPO="true"|"false" in /etc/default/claude-desktop
+      ### to force this entry on or off; remove this file too when opting out.
+      deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main
+    mode: "0644"
+    force: false
+  register: claude_desktop_source
+
+- name: Claude desktop app
+  ansible.builtin.apt:
+    name: claude-desktop
+    state: "{{ claude_desktop_state }}"
+    update_cache: true
+    cache_valid_time: "{{ 0 if claude_desktop_source is changed else 3600 }}"
+
+# base allows only Ubuntu security updates; apt merges Allowed-Origins across files,
+# so this adds Anthropic's repo (Origin "Anthropic", suite "stable") without touching
+# base's file. A running app keeps its old version until it is restarted.
+- name: unattended-upgrades also upgrades the Claude desktop app
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/53unattended-upgrades-claude-desktop
+    content: |
+      // Managed by Ansible (homelab claude_desktop role).
+      Unattended-Upgrade::Allowed-Origins {
+              "Anthropic:stable";
+      };
+    mode: "0644"
+  when: claude_desktop_unattended_upgrades | bool
+
+- name: No unattended Claude upgrades when turned off
+  ansible.builtin.file:
+    path: /etc/apt/apt.conf.d/53unattended-upgrades-claude-desktop
+    state: absent
+  when: not claude_desktop_unattended_upgrades | bool
