@@ -3,6 +3,7 @@ devtools_rust: true
 devtools_node: true
 devtools_playwright: false
 devtools_claude: true
+devtools_codex: false            # OpenAI Codex CLI; control_nodes turn it on
 devtools_desktop_apps: false
 devtools_apt_packages:
   - build-essential
