@@ -2,8 +2,9 @@
 # Control nodes (the Ubuntu laptop): base setup, SSH, firewall, monitoring and the
 # homelab checkout with its Ansible venv, and Claude Code's skills and fambam MCP server
 # (claude_agent; it needs Rust, which the laptop has from rustup, not from Ansible), and
-# the pinned claude CLI. Only devtools' node.yml runs here (nvm, node_versions, the
-# default node, claude): the rest of devtools is the build env, which the laptop must not get.
+# the pinned claude and codex CLIs. Only devtools' node.yml runs here (nvm, node_versions,
+# the default node, claude, codex): the rest of devtools is the build env, which the
+# laptop must not get.
 - name: Control nodes
   hosts: control_nodes
   become: true
@@ -18,13 +19,13 @@
     - {role: control_node, tags: [control]}
     - {role: claude_agent, tags: [claude]}
   tasks:
-    - name: nvm, Node and the pinned claude CLI (devtools' node.yml only)
+    - name: nvm, Node and the pinned claude and codex CLIs (devtools' node.yml only)
       ansible.builtin.include_role:
         name: devtools
         tasks_from: node.yml
         apply:
-          tags: [node, claude]
-      tags: [node, claude]
+          tags: [node, claude, codex]
+      tags: [node, claude, codex]
 
 - name: Prometheus on the hub learns about the control nodes
   hosts: monitoring_hub

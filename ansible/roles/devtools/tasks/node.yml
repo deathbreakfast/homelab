@@ -20,6 +20,26 @@
     owner: "{{ admin_user }}"
     mode: "0644"
 
+# zsh reads ~/.zshrc, not ~/.bashrc. Add the same block there when the file exists and
+# doesn't load nvm already (the desktop's hand-written .zshrc does), so nvm's node,
+# claude and codex are on PATH in zsh too.
+- name: Does ~/.zshrc load nvm?
+  ansible.builtin.command: grep -qs 'nvm.sh' "{{ devtools_home }}/.zshrc"
+  register: devtools_zshrc_nvm
+  changed_when: false
+  failed_when: devtools_zshrc_nvm.rc > 2
+  check_mode: false
+
+- name: nvm in zsh
+  ansible.builtin.blockinfile:
+    path: "{{ devtools_home }}/.zshrc"
+    marker: "# {mark} nvm (ansible)"
+    block: |
+      export NVM_DIR="$HOME/.nvm"
+      [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+    owner: "{{ admin_user }}"
+  when: devtools_zshrc_nvm.rc == 1
+
 - name: Node versions
   ansible.builtin.shell: |
     . "$HOME/.nvm/nvm.sh"
@@ -53,6 +73,21 @@
   register: devtools_claude
   changed_when: "'changed' in devtools_claude.stdout"
   when: devtools_claude | bool
+  become: true
+  become_user: "{{ admin_user }}"
+
+# Signing in is left to the user: `codex login` opens a browser for their ChatGPT
+# account and keeps the token in ~/.codex. Ansible never touches it.
+- name: codex CLI {{ codex_version }}
+  ansible.builtin.shell: |
+    . "$HOME/.nvm/nvm.sh"; nvm use {{ node_default }} >/dev/null
+    [ "$(codex --version 2>/dev/null | awk '{print $NF}')" = "{{ codex_version }}" ] && exit 0
+    npm install -g "@openai/codex@{{ codex_version }}" >/dev/null && echo changed
+  args:
+    executable: /bin/bash
+  register: devtools_codex_install
+  changed_when: "'changed' in devtools_codex_install.stdout"
+  when: devtools_codex | bool
   become: true
   become_user: "{{ admin_user }}"
 

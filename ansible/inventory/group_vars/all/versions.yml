@@ -39,5 +39,7 @@ nvm_version: "0.40.3"
 # the @playwright/test version in its own lockfile (npx playwright install chromium).
 playwright_version: "1.66.1"
 claude_code_version: "2.1.337"
+# OpenAI Codex CLI (npm @openai/codex); only where devtools_codex is on.
+codex_version: "0.180.0"
 
 docker_rootless: true
